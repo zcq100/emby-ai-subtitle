@@ -134,6 +134,16 @@ namespace Emby.AiSubtitle.Subtitles
                 if (string.IsNullOrWhiteSpace(result))
                     throw new TranslationException("提取内嵌字幕为空，可能该字幕流无法转换为文本。");
 
+                // Emby 4.10 的 ISubtitleEncoder.GetSubtitles 返回的是生成的字幕文件路径
+                if (File.Exists(result))
+                {
+                    logger?.Info("AI Subtitle: 内嵌字幕已提取到文件 {0}", result);
+                    var extracted = TextEncodingHelper.Decode(File.ReadAllBytes(result));
+                    if (string.IsNullOrWhiteSpace(extracted))
+                        throw new TranslationException("提取内嵌字幕为空，可能该字幕流无法转换为文本。");
+                    return extracted;
+                }
+
                 return result;
             }
             catch (TranslationException)

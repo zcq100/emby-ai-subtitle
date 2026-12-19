@@ -36,6 +36,35 @@ namespace Emby.AiSubtitle.Services
         public DateTime CreatedAt { get; set; }
         public DateTime? StartedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
+
+        private readonly List<string> _log = new List<string>();
+
+        /// <summary>任务日志快照，用于接口序列化。</summary>
+        public List<string> Log
+        {
+            get
+            {
+                lock (_log)
+                {
+                    return _log.ToList();
+                }
+            }
+        }
+
+        internal void AddLog(string message)
+        {
+            if (string.IsNullOrEmpty(message))
+                return;
+            var line = DateTime.Now.ToString("HH:mm:ss") + " " + message;
+            if (line.Length > 1000)
+                line = line.Substring(0, 1000) + "...";
+            lock (_log)
+            {
+                _log.Add(line);
+                if (_log.Count > 300)
+                    _log.RemoveAt(0);
+            }
+        }
     }
 
     public class TranslationManager
@@ -108,6 +137,9 @@ namespace Emby.AiSubtitle.Services
                 CreatedAt = DateTime.UtcNow
             };
 
+            job.AddLog("创建任务：" + item.Name + " -> " + language + "，源字幕：" +
+                (sourceStreamIndex.HasValue ? "#" + sourceStreamIndex.Value : "自动选择"));
+
             _jobs[job.Id] = job;
             TrimOldJobs();
 
@@ -152,6 +184,7 @@ namespace Emby.AiSubtitle.Services
         {
             job.Status = "running";
             job.StartedAt = DateTime.UtcNow;
+            job.AddLog("任务开始");
             try
             {
                 var itemGuid = Guid.Parse(job.ItemId);
@@ -160,6 +193,7 @@ namespace Emby.AiSubtitle.Services
                 if (item == null)
                     throw new TranslationException("媒体条目不存在，可能已被移除。");
 
+                job.AddLog("媒体文件：" + item.Path);
                 var loc = _host.TryResolve<ILocalizationManager>();
                 var subtitleEncoder = _host.TryResolve<ISubtitleEncoder>();
 
@@ -167,6 +201,7 @@ namespace Emby.AiSubtitle.Services
                 var source = sources.FirstOrDefault();
                 if (source == null)
                     throw new TranslationException("该媒体没有可用的媒体源。");
+                job.AddLog("媒体源数量：" + sources.Count + "，媒体源：" + (source.Path ?? item.Path));
 
                 var stream = SubtitleExtractor.PickSourceStream(source, job.TargetLanguage, loc, job.SourceStreamIndex);
                 if (stream == null)
@@ -176,19 +211,30 @@ namespace Emby.AiSubtitle.Services
 
                 job.SourceLanguage = stream.Language;
                 job.SourceCodec = stream.Codec;
+                job.AddLog("已选字幕流 #" + stream.Index + "：语言=" + (stream.Language ?? "未标注") +
+                    "，格式=" + (stream.Codec ?? "未知") + "，来源=" + (stream.IsExternal ? "外挂 " + stream.Path : "内嵌"));
 
                 _logger.Info("AI Subtitle: 开始翻译 [{0}] {1} -> {2} (stream {3}, {4})",
                     job.Id, job.ItemName, job.TargetLanguage, stream.Index, stream.Codec);
 
+                job.AddLog("正在提取字幕...");
                 var sourceText = await SubtitleExtractor.ExtractAsync(item, source, stream, subtitleEncoder, _logger, ct).ConfigureAwait(false);
+                job.AddLog("字幕提取完成，共 " + (sourceText ?? string.Empty).Length + " 字符");
+
+                job.AddLog("正在解析字幕...");
                 var document = SubtitleParser.Parse(sourceText, stream.IsExternal ? stream.Path : null);
                 if (document.Cues.Count == 0)
+                {
+                    job.AddLog("字幕解析结果为空，内容开头预览：" + Truncate(sourceText, 500));
                     throw new TranslationException("字幕内容为空或无法解析。");
+                }
+                job.AddLog("字幕解析完成，共 " + document.Cues.Count + " 条");
 
                 job.TotalCues = document.Cues.Count;
 
                 var options = TranslationOptions.FromConfiguration(_configProvider());
                 options.TargetLanguage = job.TargetLanguage;
+                job.AddLog("调用模型 " + options.Model + "，端点 " + SubtitleTranslator.GetBaseEndpoint(options.Endpoint));
 
                 var translator = new SubtitleTranslator();
                 await translator.TranslateDocumentAsync(
@@ -199,7 +245,8 @@ namespace Emby.AiSubtitle.Services
                         job.TranslatedCues = done;
                         job.TotalCues = total;
                     },
-                    ct).ConfigureAwait(false);
+                    ct,
+                    message => job.AddLog(message)).ConfigureAwait(false);
 
                 var srt = SubtitleParser.ToSrt(document);
                 var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc);
@@ -209,12 +256,14 @@ namespace Emby.AiSubtitle.Services
 
                 File.WriteAllText(outputPath, srt, new UTF8Encoding(false));
                 job.OutputPath = outputPath;
+                job.AddLog("已写入字幕文件：" + outputPath + "（" + srt.Length + " 字符）");
 
-                await TryRefreshItemAsync(item, outputPath, ct).ConfigureAwait(false);
+                await TryRefreshItemAsync(item, outputPath, ct, message => job.AddLog(message)).ConfigureAwait(false);
 
                 job.TranslatedCues = job.TotalCues;
                 job.Status = "completed";
                 job.CompletedAt = DateTime.UtcNow;
+                job.AddLog("任务完成");
                 _logger.Info("AI Subtitle: 翻译完成 [{0}] -> {1}", job.Id, outputPath);
             }
             catch (OperationCanceledException)
@@ -222,6 +271,7 @@ namespace Emby.AiSubtitle.Services
                 job.Status = "cancelled";
                 job.Error = "任务已取消";
                 job.CompletedAt = DateTime.UtcNow;
+                job.AddLog("任务已取消");
                 _logger.Info("AI Subtitle: 翻译任务已取消 [{0}]", job.Id);
             }
             catch (Exception ex)
@@ -229,6 +279,8 @@ namespace Emby.AiSubtitle.Services
                 job.Status = "failed";
                 job.Error = ex.Message;
                 job.CompletedAt = DateTime.UtcNow;
+                job.AddLog("任务失败：" + ex.Message);
+                job.AddLog(ex.ToString());
                 _logger.ErrorException("AI Subtitle: 翻译失败 [{0}]", ex, job.Id);
             }
             finally
@@ -256,7 +308,7 @@ namespace Emby.AiSubtitle.Services
             return new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
         }
 
-        private async Task TryRefreshItemAsync(BaseItem item, string outputPath, CancellationToken ct)
+        private async Task TryRefreshItemAsync(BaseItem item, string outputPath, CancellationToken ct, Action<string> log = null)
         {
             try
             {
@@ -275,6 +327,7 @@ namespace Emby.AiSubtitle.Services
                     EnableThumbnailImageExtraction = false
                 };
                 await item.RefreshMetadata(options, ct).ConfigureAwait(false);
+                log?.Invoke("已刷新媒体条目");
             }
             catch (OperationCanceledException)
             {
@@ -283,8 +336,16 @@ namespace Emby.AiSubtitle.Services
             catch (Exception ex)
             {
                 // 刷新失败不影响翻译结果，Emby 下次扫描媒体库时仍会发现新字幕
+                log?.Invoke("刷新媒体条目失败：" + ex.Message);
                 _logger.Warn("AI Subtitle: 刷新媒体条目失败（字幕文件已写入 {0}）: {1}", outputPath, ex.Message);
             }
+        }
+
+        private static string Truncate(string value, int maxLength)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length <= maxLength)
+                return value ?? string.Empty;
+            return value.Substring(0, maxLength) + "...";
         }
     }
 }

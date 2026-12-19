@@ -336,7 +336,8 @@ namespace Emby.AiSubtitle.Subtitles
             SubtitleDocument document,
             TranslationOptions options,
             Action<int, int> onProgress,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            Action<string> log = null)
         {
             if (document == null || document.Cues == null || document.Cues.Count == 0)
                 return;
@@ -362,7 +363,7 @@ namespace Emby.AiSubtitle.Subtitles
                 if (batch.Count > 0 &&
                     (batch.Count >= options.BatchSize || batchChars + textLen > options.MaxCharsPerRequest))
                 {
-                    await TranslateBatchWithRetryAsync(batch, options, cancellationToken).ConfigureAwait(false);
+                    await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log).ConfigureAwait(false);
                     completed += batch.Count;
                     onProgress?.Invoke(completed, total);
                     batch = new List<SubtitleCue>();
@@ -375,7 +376,7 @@ namespace Emby.AiSubtitle.Subtitles
 
             if (batch.Count > 0)
             {
-                await TranslateBatchWithRetryAsync(batch, options, cancellationToken).ConfigureAwait(false);
+                await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log).ConfigureAwait(false);
                 completed += batch.Count;
                 onProgress?.Invoke(completed, total);
             }
@@ -386,12 +387,13 @@ namespace Emby.AiSubtitle.Subtitles
             return !string.IsNullOrWhiteSpace(text) && LetterRegex.IsMatch(text);
         }
 
-        private async Task TranslateBatchWithRetryAsync(List<SubtitleCue> batch, TranslationOptions options, CancellationToken ct)
+        private async Task TranslateBatchWithRetryAsync(List<SubtitleCue> batch, TranslationOptions options, CancellationToken ct, Action<string> log)
         {
             var remaining = batch.ToList();
             for (var round = 0; round < 3 && remaining.Count > 0; round++)
             {
-                var result = await RequestBatchTranslationAsync(remaining, options, ct).ConfigureAwait(false);
+                log?.Invoke("发送翻译请求：" + remaining.Count + " 条字幕，共 " + remaining.Sum(c => (c.Text ?? string.Empty).Length) + " 字符");
+                var result = await RequestBatchTranslationAsync(remaining, options, ct, log).ConfigureAwait(false);
                 var missing = new List<SubtitleCue>();
                 foreach (var cue in remaining)
                 {
@@ -405,9 +407,14 @@ namespace Emby.AiSubtitle.Subtitles
                 if (missing.Count == 0)
                     return;
 
-                // 只重试缺失的条目；若已失败两轮仍缺失，保留原文，避免整份字幕失败
                 if (round == 2)
+                {
+                    log?.Invoke("仍有 " + missing.Count + " 条字幕未获得译文，保留原文");
                     return;
+                }
+
+                // 只重试缺失的条目；若已失败两轮仍缺失，保留原文，避免整份字幕失败
+                log?.Invoke("模型返回缺少 " + missing.Count + " 条字幕，正在重试");
                 remaining = missing;
             }
         }
@@ -415,7 +422,8 @@ namespace Emby.AiSubtitle.Subtitles
         private async Task<Dictionary<int, string>> RequestBatchTranslationAsync(
             List<SubtitleCue> cues,
             TranslationOptions options,
-            CancellationToken ct)
+            CancellationToken ct,
+            Action<string> log)
         {
             var targetName = GetLanguagePromptName(options.TargetLanguage);
             var systemPrompt =
@@ -449,8 +457,12 @@ namespace Emby.AiSubtitle.Subtitles
             var content = await SendChatAsync(options, messages, 0.2, 0, ct).ConfigureAwait(false);
             var parsed = ParseTranslationResponse(content);
             if (parsed.Count == 0)
+            {
+                log?.Invoke("模型返回内容无法解析，预览：" + Truncate(content, 300));
                 throw new TranslationException("AI 返回的内容无法解析为字幕翻译结果。");
+            }
 
+            log?.Invoke("模型已返回 " + parsed.Count + " 条译文");
             return parsed;
         }
 

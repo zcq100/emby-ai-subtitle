@@ -78,5 +78,10 @@ namespace Emby.AiSubtitle.Configuration
         /// 自动任务跳过无法翻译的字幕（没有文本字幕，例如仅图形字幕）。
         /// </summary>
         public bool AutoTranslateSkipUntranslatable { get; set; } = true;
+
+        /// <summary>
+        /// 播放缺少目标语言字幕的媒体时自动创建翻译任务。
+        /// </summary>
+        public bool AutoTranslateOnPlayback { get; set; }
     }
 }

@@ -88,8 +88,8 @@
             .ai-job-meta .ai-meta-icon { font-size: 16px; line-height: 1; opacity: .75; }
             .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .ai-job-log { margin: 10px 0 0; }
-            .ai-tab-update { display: inline-flex; align-items: center; color: #e53935; }
-            .ai-tab-update .md-icon { font-size: 16px; line-height: 1; }
+            .ai-tab-update { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: #2e7d32; background: rgba(46,125,50,.16); }
+            .ai-tab-update .md-icon { font-size: 15px; line-height: 1; }
             .ai-tab-update[hidden] { display: none !important; }
             .ai-about-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
             .ai-about-icon { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: rgba(128,128,128,.12); }
@@ -140,7 +140,7 @@
             <button type="button" class="ai-tab-btn active" data-tab="manage" role="tab">翻译管理</button>
             <button type="button" class="ai-tab-btn" data-tab="jobs" role="tab">翻译任务 <span class="ai-tab-count" id="tabJobCount"></span></button>
             <button type="button" class="ai-tab-btn" data-tab="settings" role="tab">插件设置</button>
-            <button type="button" class="ai-tab-btn" data-tab="about" role="tab">关于 <span class="ai-tab-update" id="tabAboutBadge" hidden><i class="md-icon">new_releases</i></span></button>
+            <button type="button" class="ai-tab-btn" data-tab="about" role="tab">关于 <span class="ai-tab-update" id="tabAboutBadge" title="发现新版本" hidden><i class="md-icon">system_update_alt</i></span></button>
         </div>
 
         <!-- 翻译管理 -->

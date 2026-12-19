@@ -89,4 +89,42 @@ namespace Emby.AiSubtitle.Services
         public string Error { get; set; }
         public List<string> Models { get; set; } = new List<string>();
     }
+
+    [Route("/emby/AiSubtitle/DeleteJob", "POST")]
+    public class DeleteJobRequest : IReturn<DeleteJobResponse>
+    {
+        public string JobId { get; set; }
+        public bool DeleteSubtitle { get; set; }
+    }
+
+    public class DeleteJobResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public bool SubtitleDeleted { get; set; }
+    }
+
+    [Route("/emby/AiSubtitle/Compare", "POST")]
+    public class CompareRequest : IReturn<CompareResponse>
+    {
+        public string JobId { get; set; }
+    }
+
+    public class CompareCueInfo
+    {
+        public string Timing { get; set; }
+        public string Source { get; set; }
+        public string Translation { get; set; }
+    }
+
+    public class CompareResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public string ItemName { get; set; }
+        public string TargetLanguage { get; set; }
+        public string SourceLanguage { get; set; }
+        public string Note { get; set; }
+        public List<CompareCueInfo> Cues { get; set; } = new List<CompareCueInfo>();
+    }
 }

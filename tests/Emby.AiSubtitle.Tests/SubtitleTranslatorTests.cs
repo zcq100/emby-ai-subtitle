@@ -175,6 +175,51 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
+        public async Task TranslateDocument_AccumulatesTokenUsage()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                var output = new JsonArray();
+                foreach (var item in input)
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["text"].GetValue<string>() });
+                var root = new JsonObject
+                {
+                    ["choices"] = new JsonArray
+                    {
+                        new JsonObject { ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = output.ToJsonString() } }
+                    },
+                    ["usage"] = new JsonObject
+                    {
+                        ["prompt_tokens"] = 10,
+                        ["completion_tokens"] = 5,
+                        ["total_tokens"] = 15
+                    }
+                };
+                return JsonResponse(root.ToJsonString());
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument();
+            for (var i = 1; i <= 3; i++)
+                doc.Cues.Add(new SubtitleCue { Id = i, Timing = "00:00:01,000 --> 00:00:02,000", Text = "line" + i });
+
+            TokenUsage last = null;
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN",
+                BatchSize = 2
+            }, null, CancellationToken.None, null, u => last = u);
+
+            Assert.Equal(2, handler.Requests.Count);
+            Assert.NotNull(last);
+            Assert.Equal(20, last.PromptTokens);
+            Assert.Equal(10, last.CompletionTokens);
+            Assert.Equal(30, last.TotalTokens);
+        }
+
+        [Fact]
         public async Task TranslateDocument_BatchesBySize()
         {
             var handler = new FakeHandler((req, body, index) =>

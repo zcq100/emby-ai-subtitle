@@ -193,6 +193,43 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Post(DeleteJobRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new DeleteJobResponse { Success = false, Error = authError };
+
+            try
+            {
+                return Plugin.Instance.Jobs.DeleteJob(request.JobId, request.DeleteSubtitle);
+            }
+            catch (Exception ex)
+            {
+                _logger?.ErrorException("AI Subtitle: 删除任务失败", ex);
+                return new DeleteJobResponse { Success = false, Error = ex.Message };
+            }
+        }
+
+        public object Post(CompareRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new CompareResponse { Success = false, Error = authError };
+
+            try
+            {
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                {
+                    return Task.Run(() => Plugin.Instance.Jobs.GetComparisonAsync(request.JobId, cts.Token)).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.ErrorException("AI Subtitle: 读取字幕对比失败", ex);
+                return new CompareResponse { Success = false, Error = ex.Message };
+            }
+        }
+
         private string CheckAdmin()
         {
             if (Request == null)

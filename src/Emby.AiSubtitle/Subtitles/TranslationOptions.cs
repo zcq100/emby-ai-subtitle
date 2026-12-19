@@ -29,6 +29,13 @@ namespace Emby.AiSubtitle.Subtitles
         }
     }
 
+    public class TokenUsage
+    {
+        public int PromptTokens { get; set; }
+        public int CompletionTokens { get; set; }
+        public int TotalTokens { get; set; }
+    }
+
     public class TranslationException : System.Exception
     {
         public bool Retryable { get; }

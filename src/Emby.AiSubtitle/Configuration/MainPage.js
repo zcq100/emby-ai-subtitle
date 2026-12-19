@@ -235,7 +235,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view._aiModelsKey = null;
         setModelStatus(view, '', false);
         setSelectValue(view.querySelector('#selDefaultTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
-        view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '';
+        view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '译文口语化，不要留句尾句号。';
         view.querySelector('#txtBatchSize').value = config.BatchSize || 40;
         view.querySelector('#txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;

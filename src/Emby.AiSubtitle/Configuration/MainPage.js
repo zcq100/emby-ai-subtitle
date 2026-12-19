@@ -20,6 +20,60 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             .replace(/'/g, '&#39;');
     }
 
+    function showToast(message, isError) {
+        var el = document.createElement('div');
+        el.className = isError ? 'ai-toast ai-toast-error' : 'ai-toast';
+        el.textContent = message || '';
+        document.body.appendChild(el);
+        requestAnimationFrame(function () { el.classList.add('show'); });
+        setTimeout(function () {
+            el.classList.remove('show');
+            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+        }, 2200);
+    }
+
+    function animateRemove(el, done) {
+        if (!el) {
+            if (done) done();
+            return;
+        }
+        var height = el.offsetHeight;
+        el.style.overflow = 'hidden';
+        el.style.height = height + 'px';
+        el.style.transition = 'height .25s ease, opacity .25s ease, margin .25s ease, padding .25s ease';
+        requestAnimationFrame(function () {
+            el.style.height = '0px';
+            el.style.opacity = '0';
+            el.style.marginTop = '0px';
+            el.style.marginBottom = '0px';
+            el.style.paddingTop = '0px';
+            el.style.paddingBottom = '0px';
+        });
+        setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+            if (done) done();
+        }, 280);
+    }
+
+    function rerenderItemsLocal(view) {
+        if (view._aiLastGroups) renderGroups(view, view._aiLastGroups, view._aiLastTargetLanguage || getTargetLanguage(view));
+    }
+
+    function removeLocalItem(view, itemId) {
+        var groups = view._aiLastGroups || [];
+        var next = [];
+        groups.forEach(function (g) {
+            if (g.movie) {
+                if (g.movie.item.Id !== itemId) next.push(g);
+            } else {
+                g.episodes = g.episodes.filter(function (en) { return en.item.Id !== itemId; });
+                if (g.episodes.length) next.push(g);
+            }
+        });
+        view._aiLastGroups = next;
+        rerenderItemsLocal(view);
+    }
+
     function middleEllipsis(text, maxLen) {
         text = String(text || '');
         if (text.length <= maxLen) return text;
@@ -454,6 +508,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         var search = val(view, '#txtSearch').trim();
         var onlyMissing = view.querySelector('#chkOnlyMissing').checked;
         var includeIgnored = !view.querySelector('#chkNoIgnored').checked;
+        view._aiIncludeIgnored = includeIgnored;
         var targetIsChinese = isChineseTarget(targetLanguage);
         var maxGroups = 50;
         var pageSize = 200;
@@ -831,19 +886,32 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 var group = (view._aiLastGroups || [])[sIdx];
                 if (!seriesKey || !group || !group.episodes || !group.episodes.length) return;
                 var allIgnored = group.episodes.every(function (en) { return !!en.item.IsIgnored; });
+                var ignoreSeries = !allIgnored;
+                var seriesEl = ignoreSeriesBtn.closest('.ai-series-group');
                 ignoreSeriesBtn.disabled = true;
                 aiApi('POST', 'AiSubtitle/Ignore', {
                     Key: 'series:' + seriesKey,
-                    Ignore: !allIgnored
+                    Ignore: ignoreSeries
                 }).then(function (res) {
-                    if (res && res.Success) loadItems(view);
-                    else {
+                    if (res && res.Success) {
+                        group.episodes.forEach(function (en) { en.item.IsIgnored = ignoreSeries; });
+                        if (ignoreSeries && !view._aiIncludeIgnored) {
+                            showToast('已忽略剧集');
+                            animateRemove(seriesEl, function () {
+                                view._aiLastGroups = (view._aiLastGroups || []).filter(function (g) { return g !== group; });
+                                rerenderItemsLocal(view);
+                            });
+                        } else {
+                            showToast(ignoreSeries ? '已忽略剧集' : '已取消忽略');
+                            rerenderItemsLocal(view);
+                        }
+                    } else {
                         ignoreSeriesBtn.disabled = false;
-                        setListStatus(view, '更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
+                        showToast('更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
                     }
                 }, function (err) {
                     ignoreSeriesBtn.disabled = false;
-                    setListStatus(view, '更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
+                    showToast('更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
                 });
                 return;
             }
@@ -853,19 +921,31 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 var itemId = ignoreBtn.getAttribute('data-item-id');
                 var item = view._aiItemMap ? view._aiItemMap[itemId] : null;
                 if (!item) return;
+                var ignore = !item.IsIgnored;
+                var itemEl = ignoreBtn.closest('.ai-list-item');
                 ignoreBtn.disabled = true;
                 aiApi('POST', 'AiSubtitle/Ignore', {
                     Key: 'item:' + itemId,
-                    Ignore: !item.IsIgnored
+                    Ignore: ignore
                 }).then(function (res) {
-                    if (res && res.Success) loadItems(view);
-                    else {
+                    if (res && res.Success) {
+                        item.IsIgnored = ignore;
+                        if (ignore && !view._aiIncludeIgnored) {
+                            showToast('已忽略');
+                            animateRemove(itemEl, function () {
+                                removeLocalItem(view, itemId);
+                            });
+                        } else {
+                            showToast(ignore ? '已忽略' : '已取消忽略');
+                            rerenderItemsLocal(view);
+                        }
+                    } else {
                         ignoreBtn.disabled = false;
-                        setListStatus(view, '更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
+                        showToast('更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
                     }
                 }, function (err) {
                     ignoreBtn.disabled = false;
-                    setListStatus(view, '更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
+                    showToast('更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
                 });
                 return;
             }

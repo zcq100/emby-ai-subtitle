@@ -28,7 +28,7 @@
             .ai-series-body[hidden] { display: none !important; }
             .ai-series-body .ai-list-item { background: transparent; }
             .ai-item-title { font-weight: 600; word-break: break-all; margin-bottom: 2px; }
-            .ai-item-path { font-size: 12px; opacity: .65; word-break: break-all; }
+            .ai-item-path { font-size: 12px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .ai-badges { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
             .ai-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; line-height: 1.6; background: rgba(128,128,128,.15); color: inherit; }
             .ai-badge-ok { background: rgba(46,125,50,.16); color: #43a047; }
@@ -77,11 +77,13 @@
             .ai-status-failed { background: rgba(198,40,40,.2); color: #e53935; }
             .ai-status-running { background: rgba(21,101,192,.22); color: #3b82f6; }
             .ai-status-cancelled { background: rgba(128,128,128,.22); }
-            .ai-job-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 12px; opacity: .82; align-items: center; }
+            .ai-job-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; opacity: .82; }
+            .ai-job-progress-row .ai-progress { width: 140px; }
+            .ai-job-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; font-size: 12px; opacity: .82; align-items: center; }
             .ai-job-meta .ai-meta-item { white-space: nowrap; }
             .ai-job-meta .ai-token-item { display: inline-flex; align-items: center; gap: 2px; }
             .ai-job-meta .ai-meta-icon { font-size: 16px; line-height: 1; opacity: .75; }
-            .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; word-break: break-all; }
+            .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .ai-job-log { margin: 10px 0 0; }
             .ai-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
             .ai-page-info { font-size: 13px; opacity: .8; }

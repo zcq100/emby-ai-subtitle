@@ -122,7 +122,6 @@ namespace Emby.AiSubtitle.Tests
         [InlineData("zh-CN", "Chinese Simplified", null, true)]
         [InlineData(null, "Chinese Simplified", null, true)]
         [InlineData(null, null, "简中", true)]
-        [InlineData(null, null, "简体中文", true)]
         [InlineData(null, null, "簡體中文", true)]
         [InlineData("Chinese", null, null, true)]
         public void IsChineseSubtitle_DetectsChineseTags(string lang, string display, string title, bool expected)

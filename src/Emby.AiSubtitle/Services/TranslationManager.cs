@@ -35,6 +35,7 @@ namespace Emby.AiSubtitle.Services
         public int TranslatedCues { get; set; }
         public string Error { get; set; }
         public string OutputPath { get; set; }
+        public string OutputSha256 { get; set; }
         public int PromptTokens { get; set; }
         public int CompletionTokens { get; set; }
         public int TotalTokens { get; set; }
@@ -101,6 +102,7 @@ namespace Emby.AiSubtitle.Services
         private readonly ConcurrentDictionary<string, TranslationJob> _jobs = new ConcurrentDictionary<string, TranslationJob>();
         private readonly ConcurrentDictionary<string, CancellationTokenSource> _cts = new ConcurrentDictionary<string, CancellationTokenSource>();
         private readonly object _enqueueLock = new object();
+        private readonly SemaphoreSlim _jobSemaphore;
 
         private int GetMaxStoredJobs()
         {
@@ -121,6 +123,9 @@ namespace Emby.AiSubtitle.Services
             _configProvider = configProvider;
             _logger = logger;
             _storagePath = storagePath;
+            var configuredConcurrency = 3;
+            try { configuredConcurrency = Math.Max(1, Math.Min(10, _configProvider()?.TaskConcurrency ?? 3)); } catch { }
+            _jobSemaphore = new SemaphoreSlim(configuredConcurrency, configuredConcurrency);
             LoadStoredJobs();
         }
 
@@ -183,8 +188,21 @@ namespace Emby.AiSubtitle.Services
                     var tempPath = _storagePath + ".tmp";
                     File.WriteAllText(tempPath, json, new UTF8Encoding(false));
                     if (File.Exists(_storagePath))
-                        File.Delete(_storagePath);
-                    File.Move(tempPath, _storagePath);
+                    {
+                        try
+                        {
+                            File.Replace(tempPath, _storagePath, null);
+                        }
+                        catch (PlatformNotSupportedException)
+                        {
+                            File.Delete(_storagePath);
+                            File.Move(tempPath, _storagePath);
+                        }
+                    }
+                    else
+                    {
+                        File.Move(tempPath, _storagePath);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -300,14 +318,22 @@ namespace Emby.AiSubtitle.Services
         public async Task<TranslationJob> TranslateAsync(BaseItem item, string targetLanguage, int? sourceStreamIndex, CancellationToken ct)
         {
             var job = Enqueue(item, targetLanguage, sourceStreamIndex);
-            while (!ct.IsCancellationRequested)
+            try
             {
+                while (!ct.IsCancellationRequested)
+                {
                 if (job.Status == "completed" || job.Status == "failed" || job.Status == "cancelled")
                     return job;
                 await Task.Delay(300, ct).ConfigureAwait(false);
             }
-            Cancel(job.Id);
-            return job;
+                Cancel(job.Id);
+                return job;
+            }
+            catch (OperationCanceledException)
+            {
+                Cancel(job.Id);
+                throw;
+            }
         }
 
         private void TrimOldJobs()
@@ -330,6 +356,23 @@ namespace Emby.AiSubtitle.Services
 
         private async Task RunJobAsync(TranslationJob job, CancellationToken ct)
         {
+            var slotAcquired = false;
+            try
+            {
+                await _jobSemaphore.WaitAsync(ct).ConfigureAwait(false);
+                slotAcquired = true;
+            }
+            catch (OperationCanceledException)
+            {
+                job.Status = "cancelled";
+                job.Error = "任务已取消";
+                job.CompletedAt = DateTime.UtcNow;
+                job.AddLog("任务在排队时取消");
+                SaveJobs();
+                _cts.TryRemove(job.Id, out var queuedCts);
+                if (queuedCts != null) queuedCts.Dispose();
+                return;
+            }
             job.Status = "running";
             job.StartedAt = DateTime.UtcNow;
             job.AddLog("任务开始");
@@ -414,8 +457,13 @@ namespace Emby.AiSubtitle.Services
                 if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
                     Directory.CreateDirectory(directory);
 
-                File.WriteAllText(outputPath, srt, new UTF8Encoding(false));
+                var tempOutput = outputPath + ".tmp." + job.Id;
+                File.WriteAllText(tempOutput, srt, new UTF8Encoding(false));
+                if (File.Exists(outputPath)) File.Delete(outputPath);
+                File.Move(tempOutput, outputPath);
                 job.OutputPath = outputPath;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    job.OutputSha256 = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(outputPath))).Replace("-", "").ToLowerInvariant();
                 job.AddLog("已写入字幕文件：" + outputPath + "（" + srt.Length + " 字符）");
 
                 await TryRefreshItemAsync(item, outputPath, ct, message => job.AddLog(message)).ConfigureAwait(false);
@@ -448,10 +496,22 @@ namespace Emby.AiSubtitle.Services
             }
             finally
             {
+                if (slotAcquired) _jobSemaphore.Release();
                 CancellationTokenSource cts;
                 _cts.TryRemove(job.Id, out cts);
                 if (cts != null)
                     cts.Dispose();
+            }
+        }
+
+        internal static bool CanDeleteOutput(string path, string expectedSha256)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+            if (string.IsNullOrWhiteSpace(expectedSha256)) return false;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var actual = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+                return string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -466,8 +526,11 @@ namespace Emby.AiSubtitle.Services
             var deleted = false;
             if (deleteSubtitle && !string.IsNullOrWhiteSpace(job.OutputPath) && File.Exists(job.OutputPath))
             {
-                File.Delete(job.OutputPath);
-                deleted = true;
+                if (CanDeleteOutput(job.OutputPath, job.OutputSha256))
+                {
+                    File.Delete(job.OutputPath);
+                    deleted = true;
+                }
                 var itemId = job.ItemId;
                 var outputPath = job.OutputPath;
                 Task.Run(async () =>

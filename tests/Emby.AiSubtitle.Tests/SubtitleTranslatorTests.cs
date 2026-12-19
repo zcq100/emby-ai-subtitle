@@ -504,5 +504,27 @@ namespace Emby.AiSubtitle.Tests
             Assert.Contains("401", ex.Message);
             Assert.Single(handler.Requests);
         }
+
+        [Fact]
+        public async Task TranslateDocument_CancellationStopsInFlightRequest()
+        {
+            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (var cts = new CancellationTokenSource())
+            {
+            var handler = new AsyncHandler(async (req, body) =>
+            {
+                started.TrySetResult(true);
+                while (!cts.IsCancellationRequested) await Task.Delay(10).ConfigureAwait(false);
+                throw new OperationCanceledException(cts.Token);
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument { Cues = new List<SubtitleCue> { new SubtitleCue { Id = 1, Text = "hello", Timing = "00:00:00,000 --> 00:00:01,000" } } };
+                var task = translator.TranslateDocumentAsync(doc, new TranslationOptions { BatchSize = 1, Concurrency = 1, TimeoutSeconds = 30 }, null, cts.Token);
+                await started.Task;
+                cts.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+            }
+        }
+
     }
 }

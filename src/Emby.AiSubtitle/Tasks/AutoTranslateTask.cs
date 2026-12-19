@@ -14,6 +14,19 @@ namespace Emby.AiSubtitle.Tasks
     /// </summary>
     public class AutoTranslateTask : IScheduledTask
     {
+        internal static List<MediaItemInfo> SelectCandidates(IEnumerable<MediaItemInfo> items, int maxItems, bool skipFailed, Func<MediaItemInfo, bool> failed, bool skipUntranslatable = true)
+        {
+            var result = new List<MediaItemInfo>();
+            foreach (var item in items)
+            {
+                if (result.Count >= maxItems) break;
+                if (skipUntranslatable && !item.CanTranslate) continue;
+                if (skipFailed && failed != null && failed(item)) continue;
+                result.Add(item);
+            }
+            return result;
+        }
+
         public string Name => "AI 字幕自动翻译";
 
         public string Key => "AiSubtitleAutoTranslate";
@@ -47,21 +60,24 @@ namespace Emby.AiSubtitle.Tasks
 
             var inspector = new MediaInspector(plugin.Host, logger, plugin.IgnoreList);
             var fetchLimit = Math.Min(200, Math.Max(maxItems * 20, 100));
-            var page = inspector.Query(targetLanguage, null, true, 0, fetchLimit);
             var candidates = new List<MediaItemInfo>();
+            var scanStart = 0;
             var skipFailed = config.AutoTranslateSkipFailed;
             var skipUntranslatable = config.AutoTranslateSkipUntranslatable;
-            foreach (var item in page.Items)
+            ItemsPageResult page;
+            do
             {
-                if (candidates.Count >= maxItems)
-                    break;
-                if (skipUntranslatable && !item.CanTranslate)
-                    continue;
-                Guid itemGuid;
-                if (skipFailed && Guid.TryParse(item.Id, out itemGuid) && plugin.Jobs.HasFailedJob(itemGuid, targetLanguage))
-                    continue;
-                candidates.Add(item);
-            }
+                page = inspector.Query(targetLanguage, null, true, scanStart, fetchLimit);
+                scanStart += page.Items.Count;
+                var remaining = maxItems - candidates.Count;
+                if (remaining > 0)
+                {
+                    var selected = SelectCandidates(page.Items, remaining, skipFailed,
+                        item => Guid.TryParse(item.Id, out var id) && plugin.Jobs.HasFailedJob(id, targetLanguage),
+                        skipUntranslatable);
+                    candidates.AddRange(selected);
+                }
+            } while (candidates.Count < maxItems && !page.Exhausted && page.Items.Count > 0);
 
             if (candidates.Count == 0)
             {

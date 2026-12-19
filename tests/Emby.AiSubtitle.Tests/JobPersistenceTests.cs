@@ -38,5 +38,39 @@ namespace Emby.AiSubtitle.Tests
             Assert.Equal("10:00:00 任务开始", restored.Log[0]);
             Assert.NotNull(restored.StartedAt);
         }
+        [Fact]
+        public void TranslationJob_PersistsOutputFingerprint()
+        {
+            var job = new TranslationJob { Id = "fingerprint", OutputPath = "/tmp/a.srt", OutputSha256 = "abc123" };
+            var restored = JsonSerializer.Deserialize<TranslationJob>(JsonSerializer.Serialize(job));
+            Assert.Equal("abc123", restored.OutputSha256);
+            Assert.Equal("/tmp/a.srt", restored.OutputPath);
+        }
+
+        [Fact]
+        public void TranslationJob_DefaultStatusIsQueued()
+        {
+            Assert.Equal("queued", new TranslationJob().Status);
+        }
+
+}
+}
+
+namespace Emby.AiSubtitle.Tests
+{
+    public class TranslationManagerIntegrationTests
+    {
+        [Fact]
+        public void CanDeleteOutput_RejectsFileReplacedByNewJob()
+        {
+            var path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path, "new output");
+                Assert.False(TranslationManager.CanDeleteOutput(path, "old-fingerprint"));
+                Assert.False(TranslationManager.CanDeleteOutput(path, null));
+            }
+            finally { System.IO.File.Delete(path); }
+        }
     }
 }

@@ -321,10 +321,24 @@
                 <div id="updateResult" style="margin-top:12px;" hidden>
                     <div id="updateText" class="ai-update-text"></div>
                     <div class="ai-actions" style="margin-top:10px;">
-                        <a is="emby-linkbutton" id="btnDownloadUpdate" class="raised button-submit emby-button" target="_blank" rel="noopener"><span>前往下载页更新</span></a>
+                        <button is="emby-button" type="button" id="btnUpdateNow" class="raised button-submit emby-button"><span>更新版本</span></button>
                     </div>
                     <pre id="updateNotes" class="ai-update-notes" hidden></pre>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ai-modal-overlay" id="restartModal" hidden>
+        <div class="ai-modal">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title">更新完成</div>
+            </div>
+            <div class="ai-modal-body">
+                <div id="restartModalText" style="line-height:1.6;">插件已更新，请重启 Emby Server 使新版本生效。</div>
+            </div>
+            <div class="ai-modal-footer">
+                <button is="emby-button" type="button" id="btnRestartOk" class="raised button-submit emby-button"><span>知道了</span></button>
             </div>
         </div>
     </div>

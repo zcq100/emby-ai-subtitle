@@ -968,14 +968,17 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             var result = view.querySelector('#updateResult');
             var updateText = view.querySelector('#updateText');
             var notes = view.querySelector('#updateNotes');
-            var download = view.querySelector('#btnDownloadUpdate');
+            var updateBtn = view.querySelector('#btnUpdateNow');
             if (res.HasUpdate) {
                 if (status) {
                     status.textContent = '发现新版本 v' + res.LatestVersion;
                     status.className = 'ai-hint';
                 }
                 if (updateText) updateText.textContent = '当前版本 v' + res.CurrentVersion + '，最新版本 v' + res.LatestVersion;
-                if (download) download.setAttribute('href', res.ReleaseUrl || RELEASES_URL);
+                if (updateBtn && !view._aiUpdating) {
+                    updateBtn.disabled = false;
+                    setButtonLabel(updateBtn, '更新版本');
+                }
                 if (notes) {
                     if (res.ReleaseNotes) {
                         notes.textContent = res.ReleaseNotes;
@@ -998,6 +1001,70 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 status.textContent = '检查更新失败：' + (err && err.message ? err.message : err);
                 status.className = 'ai-hint err';
             }
+        });
+    }
+
+    function selfUpdate(view) {
+        if (view._aiUpdating) return;
+        view._aiUpdating = true;
+        var btn = view.querySelector('#btnUpdateNow');
+        var status = view.querySelector('#updateStatus');
+        if (btn) {
+            btn.disabled = true;
+            setButtonLabel(btn, '正在更新...');
+        }
+        if (status) {
+            status.textContent = '正在下载并更新版本...';
+            status.className = 'ai-hint';
+        }
+        aiApi('POST', 'AiSubtitle/Update', {}).then(function (res) {
+            view._aiUpdating = false;
+            if (res && res.Success && res.Updated) {
+                if (status) {
+                    status.textContent = '已更新到 v' + res.LatestVersion + '，请重启 Emby 后生效';
+                    status.className = 'ai-hint';
+                }
+                var badge = view.querySelector('#tabAboutBadge');
+                if (badge) badge.hidden = true;
+                var result = view.querySelector('#updateResult');
+                if (result) result.hidden = true;
+                showToast('更新完成，请重启 Emby');
+                var modal = view._aiRestartModal || document.getElementById('restartModal');
+                if (modal) {
+                    modal.querySelector('#restartModalText').textContent =
+                        '插件已更新到 v' + (res.LatestVersion || '') + '，请重启 Emby Server 使新版本生效。';
+                    modal.hidden = false;
+                }
+            } else if (res && res.Success && !res.Updated) {
+                if (status) {
+                    status.textContent = res.Message || '已是最新版本';
+                    status.className = 'ai-hint';
+                }
+                checkUpdate(view, false);
+            } else {
+                if (btn) {
+                    btn.disabled = false;
+                    setButtonLabel(btn, '更新版本');
+                }
+                var errorText = (res && res.Error) || '更新失败';
+                if (status) {
+                    status.textContent = errorText;
+                    status.className = 'ai-hint err';
+                }
+                showToast(errorText, true);
+            }
+        }, function (err) {
+            view._aiUpdating = false;
+            if (btn) {
+                btn.disabled = false;
+                setButtonLabel(btn, '更新版本');
+            }
+            var errorText = '更新失败：' + (err && err.message ? err.message : err);
+            if (status) {
+                status.textContent = errorText;
+                status.className = 'ai-hint err';
+            }
+            showToast(errorText, true);
         });
     }
 
@@ -1169,19 +1236,33 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         var deleteModal = view.querySelector('#deleteModal');
         var compareModal = view.querySelector('#compareModal');
         var configModal = view.querySelector('#configModal');
-        if (deleteModal && compareModal && configModal) {
+        var restartModal = view.querySelector('#restartModal');
+        if (deleteModal && compareModal && configModal && restartModal) {
             var oldDelete = document.getElementById('deleteModal');
             if (oldDelete && oldDelete !== deleteModal) oldDelete.remove();
             var oldCompare = document.getElementById('compareModal');
             if (oldCompare && oldCompare !== compareModal) oldCompare.remove();
             var oldConfig = document.getElementById('configModal');
             if (oldConfig && oldConfig !== configModal) oldConfig.remove();
+            var oldRestart = document.getElementById('restartModal');
+            if (oldRestart && oldRestart !== restartModal) oldRestart.remove();
             document.body.appendChild(deleteModal);
             document.body.appendChild(compareModal);
             document.body.appendChild(configModal);
+            document.body.appendChild(restartModal);
             view._aiDeleteModal = deleteModal;
             view._aiCompareModal = compareModal;
             view._aiConfigModal = configModal;
+            view._aiRestartModal = restartModal;
+        }
+
+        if (restartModal) {
+            restartModal.querySelector('#btnRestartOk').addEventListener('click', function () {
+                restartModal.hidden = true;
+            });
+            restartModal.addEventListener('click', function (e) {
+                if (e.target === restartModal) restartModal.hidden = true;
+            });
         }
 
         if (configModal) {
@@ -1241,10 +1322,15 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 if (compareModal && !compareModal.hidden) compareModal.hidden = true;
                 if (deleteModal && !deleteModal.hidden) deleteModal.hidden = true;
                 if (configModal && !configModal.hidden) configModal.hidden = true;
+                if (restartModal && !restartModal.hidden) restartModal.hidden = true;
             }
         });
         view.querySelector('#btnCheckUpdate').addEventListener('click', function () {
             checkUpdate(view, false);
+        });
+
+        view.querySelector('#btnUpdateNow').addEventListener('click', function () {
+            selfUpdate(view);
         });
 
         view.querySelector('#btnTest').addEventListener('click', function () {
@@ -1316,6 +1402,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         if (this.view._aiDeleteModal) this.view._aiDeleteModal.hidden = true;
         if (this.view._aiCompareModal) this.view._aiCompareModal.hidden = true;
         if (this.view._aiConfigModal) this.view._aiConfigModal.hidden = true;
+        if (this.view._aiRestartModal) this.view._aiRestartModal.hidden = true;
         if (BaseView.prototype.onPause) {
             BaseView.prototype.onPause.apply(this, arguments);
         }

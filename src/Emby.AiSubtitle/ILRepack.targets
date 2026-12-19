@@ -1,0 +1,12 @@
+<Project>
+  <Target Name="MergeSqliteDependencies" AfterTargets="Build" Condition="$(Configuration.Contains('Release'))">
+    <ItemGroup>
+      <InputAssemblies Include="$(OutputPath)$(TargetName)$(TargetExt)" />
+      <InputAssemblies Include="$(OutputPath)Microsoft.Data.Sqlite.dll" />
+      <InputAssemblies Include="$(OutputPath)SQLitePCLRaw.core.dll" />
+      <InputAssemblies Include="$(OutputPath)SQLitePCLRaw.batteries_v2.dll" />
+      <InputAssemblies Include="$(OutputPath)SQLitePCLRaw.provider.e_sqlite3.dll" />
+    </ItemGroup>
+    <ILRepack Parallel="true" Internalize="true" DebugInfo="true" AllowDuplicateResources="false" InputAssemblies="@(InputAssemblies)" TargetKind="SameAsPrimaryAssembly" OutputFile="$(OutputPath)$(TargetName)$(TargetExt)" LibraryPath="$(OutputPath);$(NuGetPackageRoot)mediabrowser.common/4.8.11/lib/netstandard2.0;$(NuGetPackageRoot)mediabrowser.server.core/4.8.11/lib/netstandard2.0" />
+  </Target>
+</Project>

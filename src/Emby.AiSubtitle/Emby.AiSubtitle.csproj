@@ -22,6 +22,10 @@
 
   <ItemGroup>
     <!-- Emby 编译期引用，不随插件发布 -->
+    <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.34">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <PackageReference Include="MediaBrowser.Server.Core" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="MediaBrowser.Common" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
@@ -53,7 +57,7 @@
   </ItemGroup>
 
   <!-- 打包成 Emby 插件 zip（Release 构建自动生成） -->
-  <Target Name="PackagePlugin" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+  <Target Name="PackagePlugin" AfterTargets="Build" DependsOnTargets="MergeSqliteDependencies" Condition="'$(Configuration)'=='Release'">
     <PropertyGroup>
       <_StageDir>$(IntermediateOutputPath)plugin-stage\</_StageDir>
       <_ZipFile>$(BaseOutputPath)$(AssemblyName).$(Version).zip</_ZipFile>
@@ -64,7 +68,7 @@
     <Copy SourceFiles="@(CopyLocalDependency)" DestinationFolder="$(_StageDir)" Condition="'@(CopyLocalDependency)' != ''" />
     <!-- 复制输出目录里除 Emby 程序集以外的依赖 -->
     <ItemGroup>
-      <_Deps Include="$(OutDir)*.dll" Exclude="$(OutDir)Emby.*.dll;$(OutDir)MediaBrowser.*.dll" />
+      <_Deps Include="$(OutDir)*.dll" Exclude="$(OutDir)Emby.*.dll;$(OutDir)MediaBrowser.*.dll;$(OutDir)Microsoft.Data.Sqlite.dll;$(OutDir)SQLitePCLRaw.*.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_Deps)" DestinationFolder="$(_StageDir)" />
     <ItemGroup>

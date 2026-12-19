@@ -294,6 +294,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     function loadConfig(view) {
         loading.show();
         return ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
+            view._aiConfig = config;
             fillForm(view, config);
             setTestResult(view, true, '');
             loading.hide();
@@ -569,7 +570,27 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return fetchNext();
     }
 
+    function openConfigModal(view, missing) {
+        var modal = view._aiConfigModal || document.getElementById('configModal');
+        if (!modal) return;
+        var text = missing
+            ? '尚未配置：' + missing + '。\n请先在“插件设置”中配置服务端点与模型后再进行翻译。'
+            : '请先在“插件设置”中配置服务端点、API 密钥和模型后再进行翻译。';
+        modal.querySelector('#configModalText').textContent = text;
+        modal.hidden = false;
+    }
+
     function submitTranslate(view, btn) {
+        var cfg = view._aiConfig;
+        if (cfg) {
+            var missing = [];
+            if (!(cfg.Endpoint || '').trim()) missing.push('服务端点');
+            if (!(cfg.Model || '').trim()) missing.push('模型');
+            if (missing.length) {
+                openConfigModal(view, missing.join('、'));
+                return;
+            }
+        }
         var row = btn.closest('[data-item-id]');
         if (!row) return;
         var itemId = row.getAttribute('data-item-id');
@@ -594,7 +615,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 btn.textContent = '已添加任务';
                 updateJobCount(view);
             } else {
-                setListStatus(view, '创建翻译任务失败: ' + ((res && res.Error) || '未知错误'), true);
+                var errMsg = (res && res.Error) || '未知错误';
+                if (errMsg.indexOf('尚未配置') >= 0) {
+                    openConfigModal(view, null);
+                    setListStatus(view, '', false);
+                } else {
+                    setListStatus(view, '创建翻译任务失败: ' + errMsg, true);
+                }
                 btn.disabled = false;
                 btn.textContent = 'AI 翻译';
             }
@@ -1141,15 +1168,34 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         var deleteModal = view.querySelector('#deleteModal');
         var compareModal = view.querySelector('#compareModal');
-        if (deleteModal && compareModal) {
+        var configModal = view.querySelector('#configModal');
+        if (deleteModal && compareModal && configModal) {
             var oldDelete = document.getElementById('deleteModal');
             if (oldDelete && oldDelete !== deleteModal) oldDelete.remove();
             var oldCompare = document.getElementById('compareModal');
             if (oldCompare && oldCompare !== compareModal) oldCompare.remove();
+            var oldConfig = document.getElementById('configModal');
+            if (oldConfig && oldConfig !== configModal) oldConfig.remove();
             document.body.appendChild(deleteModal);
             document.body.appendChild(compareModal);
+            document.body.appendChild(configModal);
             view._aiDeleteModal = deleteModal;
             view._aiCompareModal = compareModal;
+            view._aiConfigModal = configModal;
+        }
+
+        if (configModal) {
+            configModal.querySelector('#btnConfigCancel').addEventListener('click', function () {
+                configModal.hidden = true;
+            });
+            configModal.querySelector('#btnConfigGo').addEventListener('click', function () {
+                configModal.hidden = true;
+                view._aiTabInited = false;
+                switchTab(view, 'settings');
+            });
+            configModal.addEventListener('click', function (e) {
+                if (e.target === configModal) configModal.hidden = true;
+            });
         }
 
         deleteModal.querySelector('#btnDeleteCancel').addEventListener('click', function () {
@@ -1194,6 +1240,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             if (e.key === 'Escape' || e.keyCode === 27) {
                 if (compareModal && !compareModal.hidden) compareModal.hidden = true;
                 if (deleteModal && !deleteModal.hidden) deleteModal.hidden = true;
+                if (configModal && !configModal.hidden) configModal.hidden = true;
             }
         });
         view.querySelector('#btnCheckUpdate').addEventListener('click', function () {
@@ -1248,6 +1295,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         loading.show();
         return ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
+            view._aiConfig = config;
             fillForm(view, config);
             setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
             loading.hide();
@@ -1267,6 +1315,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         stopPolling(this.view);
         if (this.view._aiDeleteModal) this.view._aiDeleteModal.hidden = true;
         if (this.view._aiCompareModal) this.view._aiCompareModal.hidden = true;
+        if (this.view._aiConfigModal) this.view._aiConfigModal.hidden = true;
         if (BaseView.prototype.onPause) {
             BaseView.prototype.onPause.apply(this, arguments);
         }

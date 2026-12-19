@@ -332,6 +332,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 return;
             }
             return ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
+                view._aiConfig = config;
                 view._aiSavedModel = config.Model;
                 setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage, 'zh-CN');
                 if (Dashboard && Dashboard.processPluginConfigurationUpdateResult) {
@@ -963,6 +964,14 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         }
         return aiApi('GET', 'AiSubtitle/CheckUpdate').then(function (res) {
             view._aiUpdateBusy = false;
+            if (res && res.CurrentVersion) {
+                var ver = view.querySelector('#aboutVersion');
+                if (ver) ver.textContent = res.CurrentVersion;
+                var verLink = view.querySelector('#aboutVersionLink');
+                if (verLink) {
+                    verLink.setAttribute('href', REPO_URL + '/releases/tag/v' + String(res.CurrentVersion).replace(/^v/i, ''));
+                }
+            }
             if (!res || !res.Success) {
                 if (!silent && status) {
                     status.textContent = (res && res.Error) || '检查更新失败';
@@ -971,12 +980,6 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 return;
             }
             view._aiUpdateInfo = res;
-            var ver = view.querySelector('#aboutVersion');
-            if (ver) ver.textContent = res.CurrentVersion || '-';
-            var verLink = view.querySelector('#aboutVersionLink');
-            if (verLink && res.CurrentVersion) {
-                verLink.setAttribute('href', REPO_URL + '/releases/tag/v' + String(res.CurrentVersion).replace(/^v/i, ''));
-            }
             var badge = view.querySelector('#tabAboutBadge');
             if (badge) badge.hidden = !res.HasUpdate;
             var result = view.querySelector('#updateResult');

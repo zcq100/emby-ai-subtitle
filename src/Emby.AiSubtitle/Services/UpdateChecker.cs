@@ -340,10 +340,40 @@ namespace Emby.AiSubtitle.Services
                             throw new InvalidDataException("更新包中的插件版本与最新版本不一致");
                     }
 
-                    // 先删除旧文件再移动新文件：Linux 下可安全替换已加载的 DLL
-                    if (File.Exists(pluginPath))
-                        File.Delete(pluginPath);
-                    File.Move(tempDll, pluginPath);
+                    // 替换前备份旧文件；Linux 下删除后再移动可安全替换已加载的 DLL
+                    var backupPath = pluginPath + ".bak";
+                    var hadOldFile = File.Exists(pluginPath);
+                    if (hadOldFile)
+                    {
+                        try
+                        {
+                            if (File.Exists(backupPath)) File.Delete(backupPath);
+                            File.Copy(pluginPath, backupPath, true);
+                        }
+                        catch
+                        {
+                            // 备份失败不影响后续替换
+                        }
+                    }
+
+                    try
+                    {
+                        if (hadOldFile)
+                            File.Delete(pluginPath);
+                        File.Move(tempDll, pluginPath);
+                        try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+                    }
+                    catch
+                    {
+                        // 替换失败时尝试恢复原文件
+                        try
+                        {
+                            if (!File.Exists(pluginPath) && File.Exists(backupPath))
+                                File.Move(backupPath, pluginPath);
+                        }
+                        catch { }
+                        throw;
+                    }
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
                 {

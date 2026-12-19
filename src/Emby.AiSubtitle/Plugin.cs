@@ -52,7 +52,7 @@ namespace Emby.AiSubtitle
             {
                 new PluginPageInfo
                 {
-                    Name = "AiSubtitle",
+                    Name = "aisubtitle",
                     DisplayName = "AI 字幕翻译",
                     EmbeddedResourcePath = ns + ".Configuration.ConfigPage.html",
                     EnableInMainMenu = true,
@@ -61,12 +61,26 @@ namespace Emby.AiSubtitle
                 },
                 new PluginPageInfo
                 {
-                    Name = "AiSubtitleTranslate",
+                    Name = "aisubtitlejs",
+                    EmbeddedResourcePath = ns + ".Configuration.ConfigPage.js",
+                    EnableInMainMenu = false,
+                    IsMainConfigPage = false
+                },
+                new PluginPageInfo
+                {
+                    Name = "aisubtitletranslate",
                     DisplayName = "AI 字幕翻译管理",
                     EmbeddedResourcePath = ns + ".Configuration.TranslatePage.html",
                     EnableInMainMenu = true,
                     MenuSection = "server",
                     MenuIcon = "translate"
+                },
+                new PluginPageInfo
+                {
+                    Name = "aisubtitletranslatejs",
+                    EmbeddedResourcePath = ns + ".Configuration.TranslatePage.js",
+                    EnableInMainMenu = false,
+                    IsMainConfigPage = false
                 }
             };
         }

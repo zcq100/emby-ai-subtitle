@@ -32,8 +32,12 @@
   <ItemGroup>
     <None Remove="Configuration\ConfigPage.html" />
     <None Remove="Configuration\TranslatePage.html" />
+    <None Remove="Configuration\ConfigPage.js" />
+    <None Remove="Configuration\TranslatePage.js" />
     <EmbeddedResource Include="Configuration\ConfigPage.html" />
     <EmbeddedResource Include="Configuration\TranslatePage.html" />
+    <EmbeddedResource Include="Configuration\ConfigPage.js" />
+    <EmbeddedResource Include="Configuration\TranslatePage.js" />
   </ItemGroup>
 
   <!-- 打包成 Emby 插件 zip（Release 构建自动生成） -->

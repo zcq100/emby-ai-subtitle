@@ -154,4 +154,21 @@ namespace Emby.AiSubtitle.Services
         public string Error { get; set; }
         public List<string> Keys { get; set; } = new List<string>();
     }
+
+    [Route("/emby/AiSubtitle/CheckUpdate", "GET")]
+    public class CheckUpdateRequest : IReturn<CheckUpdateResponse>
+    {
+    }
+
+    public class CheckUpdateResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public string CurrentVersion { get; set; }
+        public string LatestVersion { get; set; }
+        public bool HasUpdate { get; set; }
+        public string ReleaseUrl { get; set; }
+        public string ReleaseNotes { get; set; }
+        public string PublishedAt { get; set; }
+    }
 }

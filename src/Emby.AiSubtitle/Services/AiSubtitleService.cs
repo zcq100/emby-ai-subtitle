@@ -262,6 +262,31 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Get(CheckUpdateRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new CheckUpdateResponse { Success = false, Error = authError };
+
+            try
+            {
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+                {
+                    return Task.Run(() => UpdateChecker.CheckAsync(UpdateChecker.GetCurrentVersion(), _logger, cts.Token)).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex)
+            {
+                return new CheckUpdateResponse
+                {
+                    Success = false,
+                    Error = ex.Message,
+                    CurrentVersion = UpdateChecker.GetCurrentVersion(),
+                    ReleaseUrl = UpdateChecker.ReleasesPageUrl
+                };
+            }
+        }
+
         private string CheckAdmin()
         {
             if (Request == null)

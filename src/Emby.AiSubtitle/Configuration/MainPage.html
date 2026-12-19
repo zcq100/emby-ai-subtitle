@@ -88,6 +88,18 @@
             .ai-job-meta .ai-meta-icon { font-size: 16px; line-height: 1; opacity: .75; }
             .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .ai-job-log { margin: 10px 0 0; }
+            .ai-tab-update { display: inline-flex; align-items: center; color: #e53935; }
+            .ai-tab-update .md-icon { font-size: 16px; line-height: 1; }
+            .ai-tab-update[hidden] { display: none !important; }
+            .ai-about-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+            .ai-about-icon { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: rgba(128,128,128,.12); }
+            .ai-about-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+            .ai-about-line { font-size: 13px; opacity: .82; margin-top: 2px; }
+            .ai-about-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+            .ai-update-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+            .ai-update-row .ai-hint { margin-top: 0; }
+            .ai-update-text { font-size: 14px; font-weight: 600; }
+            .ai-update-notes { margin: 10px 0 0; padding: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.5; border-radius: 8px; background: rgba(128,128,128,.1); font-family: inherit; }
             .ai-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
             .ai-page-info { font-size: 13px; opacity: .8; }
             .ai-modal-overlay { position: fixed; inset: 0; z-index: 99999; background: rgba(6,8,12,.82); display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 1; isolation: isolate; }
@@ -125,6 +137,7 @@
             <button type="button" class="ai-tab-btn active" data-tab="manage" role="tab">翻译管理</button>
             <button type="button" class="ai-tab-btn" data-tab="jobs" role="tab">翻译任务 <span class="ai-tab-count" id="tabJobCount"></span></button>
             <button type="button" class="ai-tab-btn" data-tab="settings" role="tab">插件设置</button>
+            <button type="button" class="ai-tab-btn" data-tab="about" role="tab">关于 <span class="ai-tab-update" id="tabAboutBadge" hidden><i class="md-icon">new_releases</i></span></button>
         </div>
 
         <!-- 翻译管理 -->
@@ -278,6 +291,39 @@
                     </div>
                 </div>
             </form>
+        </div>
+
+        <!-- 关于 -->
+        <div class="ai-tab-panel" data-tab-panel="about" hidden>
+            <div class="ai-card">
+                <div class="ai-about-head">
+                    <img id="aboutIcon" class="ai-about-icon" alt="" />
+                    <div>
+                        <div class="ai-about-name">AI 字幕</div>
+                        <div class="ai-about-line">版本：<span id="aboutVersion">-</span></div>
+                        <div class="ai-about-line">作者：zcq100</div>
+                    </div>
+                </div>
+                <div class="ai-about-links">
+                    <span>仓库：</span>
+                    <a is="emby-linkbutton" class="button-link emby-button" href="https://github.com/zcq100/emby-ai-subtitle" target="_blank" rel="noopener">GitHub</a>
+                    <a is="emby-linkbutton" class="button-link emby-button" href="https://git.r1a.co:5000/zcq100/emby-ai-subtitle" target="_blank" rel="noopener">Gitea</a>
+                </div>
+            </div>
+            <div class="ai-card">
+                <div class="ai-section-title">版本更新</div>
+                <div class="ai-update-row">
+                    <button is="emby-button" type="button" id="btnCheckUpdate" class="raised button-alt emby-button"><span>检查更新</span></button>
+                    <span id="updateStatus" class="ai-hint"></span>
+                </div>
+                <div id="updateResult" style="margin-top:12px;" hidden>
+                    <div id="updateText" class="ai-update-text"></div>
+                    <div class="ai-actions" style="margin-top:10px;">
+                        <a is="emby-linkbutton" id="btnDownloadUpdate" class="raised button-submit emby-button" target="_blank" rel="noopener"><span>前往下载页更新</span></a>
+                    </div>
+                    <pre id="updateNotes" class="ai-update-notes" hidden></pre>
+                </div>
+            </div>
         </div>
     </div>
 

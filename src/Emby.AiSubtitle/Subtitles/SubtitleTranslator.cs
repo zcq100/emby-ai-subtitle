@@ -30,7 +30,7 @@ namespace Emby.AiSubtitle.Subtitles
             _httpClient = httpClient ?? SharedClient;
         }
 
-        public static string BuildChatCompletionsUrl(string endpoint)
+        public static string GetBaseEndpoint(string endpoint)
         {
             if (string.IsNullOrWhiteSpace(endpoint))
                 throw new TranslationException("尚未配置 AI 服务端点（Endpoint）。");
@@ -41,9 +41,22 @@ namespace Emby.AiSubtitle.Subtitles
                 trimmed = "https://" + trimmed;
 
             if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
-                return trimmed;
+                trimmed = trimmed.Substring(0, trimmed.Length - "/chat/completions".Length);
 
-            return trimmed.TrimEnd('/') + "/chat/completions";
+            return trimmed.TrimEnd('/');
+        }
+
+        public static string BuildChatCompletionsUrl(string endpoint)
+        {
+            return GetBaseEndpoint(endpoint) + "/chat/completions";
+        }
+
+        public static string BuildModelsUrl(string endpoint)
+        {
+            var baseUrl = GetBaseEndpoint(endpoint);
+            if (baseUrl.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+                return baseUrl;
+            return baseUrl + "/models";
         }
 
         public static string GetLanguagePromptName(string language)
@@ -174,6 +187,125 @@ namespace Emby.AiSubtitle.Subtitles
             };
             var content = await SendChatAsync(options, messages, 0, 16, cancellationToken).ConfigureAwait(false);
             return content;
+        }
+
+        /// <summary>从 OpenAI 兼容服务的 /models 接口获取可用模型列表。</summary>
+        public async Task<List<string>> ListModelsAsync(TranslationOptions options, CancellationToken cancellationToken)
+        {
+            var baseUrl = GetBaseEndpoint(options.Endpoint);
+            var candidates = new List<string>();
+            if (baseUrl.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+            {
+                candidates.Add(baseUrl);
+            }
+            else
+            {
+                candidates.Add(baseUrl + "/models");
+                // 少数服务的基础地址不带版本号（如 https://api.deepseek.com），补充 /v1/models 兜底
+                if (!Regex.IsMatch(baseUrl, @"/v\d+(?:[a-z0-9-]*)?$", RegexOptions.IgnoreCase))
+                    candidates.Add(baseUrl + "/v1/models");
+            }
+
+            Exception lastError = null;
+            foreach (var url in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+                    {
+                        if (!string.IsNullOrWhiteSpace(options.ApiKey))
+                            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey.Trim());
+                        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                        using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                        {
+                            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Min(Math.Max(5, options.TimeoutSeconds), 30)));
+                            using (var response = await _httpClient.SendAsync(request, timeoutCts.Token).ConfigureAwait(false))
+                            {
+                                var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                if (!response.IsSuccessStatusCode)
+                                {
+                                    var status = (int)response.StatusCode;
+                                    lastError = new TranslationException("获取模型列表失败 HTTP " + status + ": " + Truncate(responseText, 200));
+                                    if (response.StatusCode == HttpStatusCode.NotFound && url != candidates[candidates.Count - 1])
+                                        continue;
+                                    throw lastError;
+                                }
+
+                                return ParseModelsResponse(responseText);
+                            }
+                        }
+                    }
+                }
+                catch (TranslationException)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    lastError = new TranslationException("获取模型列表失败: " + ex.Message, false, ex);
+                    if (url != candidates[candidates.Count - 1])
+                        continue;
+                    throw lastError;
+                }
+            }
+
+            throw lastError ?? new TranslationException("获取模型列表失败。");
+        }
+
+        public static List<string> ParseModelsResponse(string responseText)
+        {
+            JToken root;
+            try
+            {
+                root = JToken.Parse((responseText ?? string.Empty).Trim());
+            }
+            catch (Exception ex)
+            {
+                throw new TranslationException("模型列表响应不是合法 JSON: " + Truncate(responseText, 200), false, ex);
+            }
+
+            var array = root as JArray;
+            if (array == null && root is JObject obj)
+            {
+                var data = obj["data"] ?? obj["models"] ?? obj["result"];
+                array = data as JArray;
+            }
+
+            var models = new List<string>();
+            if (array != null)
+            {
+                foreach (var token in array)
+                {
+                    string id = null;
+                    if (token.Type == JTokenType.String)
+                    {
+                        id = token.ToString();
+                    }
+                    else if (token is JObject item)
+                    {
+                        var idToken = item["id"] ?? item["name"] ?? item["model"];
+                        if (idToken != null && idToken.Type == JTokenType.String)
+                            id = idToken.ToString();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(id))
+                        models.Add(id.Trim());
+                }
+            }
+
+            var result = models
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (result.Count == 0)
+                throw new TranslationException("未获取到可用模型列表。");
+            return result;
         }
 
         public async Task TranslateDocumentAsync(

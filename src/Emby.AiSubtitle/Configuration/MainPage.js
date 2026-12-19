@@ -1,4 +1,4 @@
-define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby-scroller'], function (BaseView, loading) {
+define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby-select', 'emby-textarea', 'emby-scroller'], function (BaseView, loading) {
     'use strict';
 
     var pluginUniqueId = 'b3a6e2c1-7d4f-4a8b-9c5e-1f2a3b4c5d6e';
@@ -109,10 +109,44 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     // ---------- 设置 ----------
 
+    function setModelStatus(view, text, isError) {
+        var el = view.querySelector('#modelStatus');
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = isError ? 'ai-hint err' : 'ai-hint';
+        el.hidden = !text;
+    }
+
+    function populateModelSelect(view, models, selected) {
+        var sel = view.querySelector('#selModel');
+        var list = (models || []).slice();
+        var current = selected || '';
+        if (current && list.indexOf(current) < 0) list.unshift(current);
+        if (!list.length) {
+            sel.innerHTML = '<option value=""></option>';
+            return;
+        }
+        var html = '';
+        list.forEach(function (m) {
+            html += '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+        });
+        sel.innerHTML = html;
+        sel.value = current && list.indexOf(current) >= 0 ? current : list[0];
+    }
+
+    function getSelectedModel(view) {
+        var sel = view.querySelector('#selModel');
+        if (sel && sel.value) return sel.value;
+        return view._aiSavedModel || '';
+    }
+
     function fillForm(view, config) {
         view.querySelector('#txtEndpoint').value = config.Endpoint || '';
         view.querySelector('#txtApiKey').value = config.ApiKey || '';
-        view.querySelector('#txtModel').value = config.Model || '';
+        view._aiSavedModel = config.Model || '';
+        populateModelSelect(view, view._aiModels || [], view._aiSavedModel);
+        view._aiModelsKey = null;
+        setModelStatus(view, '', false);
         view.querySelector('#txtDefaultTargetLanguage').value = config.TargetLanguage || 'zh-CN';
         view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '';
         view.querySelector('#txtBatchSize').value = config.BatchSize || 40;
@@ -124,12 +158,48 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         if (manageLang && !manageLang.value) manageLang.value = config.TargetLanguage || 'zh-CN';
     }
 
+    function loadModels(view, force) {
+        var endpoint = val(view, '#txtEndpoint').trim();
+        var apiKey = val(view, '#txtApiKey');
+        var selected = getSelectedModel(view);
+        if (!endpoint) {
+            setModelStatus(view, '请先填写服务端点', true);
+            return Promise.resolve();
+        }
+        var key = endpoint + '\n' + apiKey;
+        if (!force && view._aiModelsKey === key && (view._aiModels || []).length) return Promise.resolve();
+        setModelStatus(view, '正在获取模型列表...', false);
+        return aiApi('POST', 'AiSubtitle/Models', { Endpoint: endpoint, ApiKey: apiKey }).then(function (res) {
+            if (res && res.Success && res.Models && res.Models.length) {
+                view._aiModels = res.Models;
+                view._aiModelsKey = key;
+                populateModelSelect(view, view._aiModels, selected || view._aiSavedModel);
+                setModelStatus(view, '', false);
+            } else {
+                setModelStatus(view, (res && res.Error) || '获取模型列表失败', true);
+                populateModelSelect(view, view._aiModels || [], selected || view._aiSavedModel);
+            }
+        }, function (err) {
+            setModelStatus(view, '获取模型列表失败: ' + (err && err.message ? err.message : err), true);
+            populateModelSelect(view, view._aiModels || [], selected || view._aiSavedModel);
+        });
+    }
+
+    function scheduleModelRefresh(view) {
+        if (view._aiModelTimer) clearTimeout(view._aiModelTimer);
+        view._aiModelTimer = setTimeout(function () {
+            view._aiModelTimer = null;
+            loadModels(view, false);
+        }, 600);
+    }
+
     function loadConfig(view) {
         loading.show();
         return ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
             fillForm(view, config);
             setTestResult(view, true, '');
             loading.hide();
+            return loadModels(view, false);
         }, function (err) {
             loading.hide();
             setTestResult(view, false, '读取配置失败: ' + (err && err.message ? err.message : err));
@@ -141,7 +211,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
             config.Endpoint = val(view, '#txtEndpoint').trim();
             config.ApiKey = val(view, '#txtApiKey');
-            config.Model = val(view, '#txtModel').trim();
+            config.Model = getSelectedModel(view).trim();
             config.TargetLanguage = val(view, '#txtDefaultTargetLanguage').trim() || 'zh-CN';
             config.ExtraPrompt = val(view, '#txtExtraPrompt');
             config.BatchSize = intVal(view, '#txtBatchSize', 40);
@@ -150,6 +220,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
             return ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
+                view._aiSavedModel = config.Model;
                 var manageLang = view.querySelector('#txtTargetLanguage');
                 if (manageLang) manageLang.value = config.TargetLanguage;
                 if (Dashboard && Dashboard.processPluginConfigurationUpdateResult) {
@@ -460,7 +531,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             aiApi('POST', 'AiSubtitle/Test', {
                 Endpoint: val(view, '#txtEndpoint'),
                 ApiKey: val(view, '#txtApiKey'),
-                Model: val(view, '#txtModel')
+                Model: getSelectedModel(view)
             }).then(function (res) {
                 if (res && res.Success) setTestResult(view, true, res.Message || '连接成功');
                 else setTestResult(view, false, (res && res.Error) || '连接失败');
@@ -473,6 +544,21 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             e.preventDefault();
             submitSettings(view);
             return false;
+        });
+
+        view.querySelector('#btnRefreshModels').addEventListener('click', function () {
+            view._aiModelsKey = null;
+            loadModels(view, true);
+        });
+
+        view.querySelector('#txtEndpoint').addEventListener('change', function () {
+            view._aiModelsKey = null;
+            scheduleModelRefresh(view);
+        });
+
+        view.querySelector('#txtApiKey').addEventListener('change', function () {
+            view._aiModelsKey = null;
+            scheduleModelRefresh(view);
         });
     }
 

@@ -67,6 +67,48 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
+        public void BuildModelsUrl_HandlesBaseAndFullUrl()
+        {
+            Assert.Equal("https://api.openai.com/v1/models", SubtitleTranslator.BuildModelsUrl("https://api.openai.com/v1"));
+            Assert.Equal("https://api.openai.com/v1/models", SubtitleTranslator.BuildModelsUrl("https://api.openai.com/v1/chat/completions"));
+            Assert.Equal("http://local:11434/v1/models", SubtitleTranslator.BuildModelsUrl("http://local:11434/v1/"));
+        }
+
+        [Fact]
+        public void ParseModelsResponse_HandlesOpenAiAndOllamaFormats()
+        {
+            var openai = "{\"data\":[{\"id\":\"gpt-4o-mini\"},{\"id\":\"gpt-4o\"}],\"object\":\"list\"}";
+            var models = SubtitleTranslator.ParseModelsResponse(openai);
+            Assert.Equal(new[] { "gpt-4o", "gpt-4o-mini" }, models);
+
+            var ollama = "{\"models\":[{\"name\":\"qwen2.5:7b\"},{\"name\":\"llama3:8b\"}]}";
+            var models2 = SubtitleTranslator.ParseModelsResponse(ollama);
+            Assert.Equal(new[] { "llama3:8b", "qwen2.5:7b" }, models2);
+        }
+
+        [Fact]
+        public async Task ListModelsAsync_SendsAuthAndFallsBackToV1ModelsOn404()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                if (index == 0)
+                    return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("not found") };
+                return JsonResponse("{\"data\":[{\"id\":\"deepseek-chat\"}]}");
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var models = await translator.ListModelsAsync(new TranslationOptions
+            {
+                Endpoint = "https://api.deepseek.com",
+                ApiKey = "sk-x"
+            }, CancellationToken.None);
+
+            Assert.Equal(new[] { "deepseek-chat" }, models);
+            Assert.Equal("https://api.deepseek.com/models", handler.Requests[0].RequestUri.ToString());
+            Assert.Equal("https://api.deepseek.com/v1/models", handler.Requests[1].RequestUri.ToString());
+            Assert.Equal("Bearer", handler.Requests[0].Headers.Authorization.Scheme);
+        }
+
+        [Fact]
         public void ParseTranslationResponse_HandlesFencesAndFallback()
         {
             var json = "```json\n[{\"id\":1,\"text\":\"你好\"},{\"id\":2,\"text\":\"世界\"}]\n```";

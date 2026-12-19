@@ -75,4 +75,18 @@ namespace Emby.AiSubtitle.Services
         public string Error { get; set; }
         public string Message { get; set; }
     }
+
+    [Route("/emby/AiSubtitle/Models", "POST")]
+    public class ModelsRequest : IReturn<ModelsResponse>
+    {
+        public string Endpoint { get; set; }
+        public string ApiKey { get; set; }
+    }
+
+    public class ModelsResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public List<string> Models { get; set; } = new List<string>();
+    }
 }

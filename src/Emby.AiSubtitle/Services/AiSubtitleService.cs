@@ -158,6 +158,41 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Post(ModelsRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new ModelsResponse { Success = false, Error = authError };
+
+            var config = Plugin.Instance.Configuration;
+            var options = TranslationOptions.FromConfiguration(config);
+            if (request.Endpoint != null)
+                options.Endpoint = request.Endpoint.Trim();
+            if (request.ApiKey != null)
+                options.ApiKey = request.ApiKey.Trim();
+
+            if (string.IsNullOrWhiteSpace(options.Endpoint))
+                return new ModelsResponse { Success = false, Error = "请先填写 AI 服务端点。" };
+
+            try
+            {
+                var translator = new SubtitleTranslator();
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(35)))
+                {
+                    var models = Task.Run(() => translator.ListModelsAsync(options, cts.Token)).GetAwaiter().GetResult();
+                    return new ModelsResponse { Success = true, Models = models };
+                }
+            }
+            catch (TranslationException ex)
+            {
+                return new ModelsResponse { Success = false, Error = ex.Message };
+            }
+            catch (Exception ex)
+            {
+                return new ModelsResponse { Success = false, Error = ex.Message };
+            }
+        }
+
         private string CheckAdmin()
         {
             if (Request == null)

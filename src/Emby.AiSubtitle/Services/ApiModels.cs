@@ -1,0 +1,78 @@
+using System.Collections.Generic;
+using MediaBrowser.Model.Services;
+
+namespace Emby.AiSubtitle.Services
+{
+    [Route("/emby/AiSubtitle/Items", "GET")]
+    public class GetItemsRequest : IReturn<ItemsResponse>
+    {
+        public string TargetLanguage { get; set; }
+        public string Search { get; set; }
+        public bool? OnlyMissing { get; set; }
+        public int? StartIndex { get; set; }
+        public int? Limit { get; set; }
+    }
+
+    public class ItemsResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public List<MediaItemInfo> Items { get; set; } = new List<MediaItemInfo>();
+        public int TotalCount { get; set; }
+        public bool Exhausted { get; set; }
+    }
+
+    [Route("/emby/AiSubtitle/Translate", "POST")]
+    public class TranslateRequest : IReturn<TranslateResponse>
+    {
+        public string ItemId { get; set; }
+        public string TargetLanguage { get; set; }
+        public int? SourceStreamIndex { get; set; }
+    }
+
+    public class TranslateResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public TranslationJob Job { get; set; }
+    }
+
+    [Route("/emby/AiSubtitle/Jobs", "GET")]
+    public class GetJobsRequest : IReturn<JobsResponse>
+    {
+    }
+
+    public class JobsResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public List<TranslationJob> Jobs { get; set; } = new List<TranslationJob>();
+    }
+
+    [Route("/emby/AiSubtitle/Cancel", "POST")]
+    public class CancelJobRequest : IReturn<CancelJobResponse>
+    {
+        public string JobId { get; set; }
+    }
+
+    public class CancelJobResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+    }
+
+    [Route("/emby/AiSubtitle/Test", "POST")]
+    public class TestRequest : IReturn<TestResponse>
+    {
+        public string Endpoint { get; set; }
+        public string ApiKey { get; set; }
+        public string Model { get; set; }
+    }
+
+    public class TestResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public string Message { get; set; }
+    }
+}

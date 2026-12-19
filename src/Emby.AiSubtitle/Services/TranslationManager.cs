@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Emby.AiSubtitle.Configuration;
+using Emby.AiSubtitle.Subtitles;
+using MediaBrowser.Common;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Globalization;
+using MediaBrowser.Model.Logging;
+
+namespace Emby.AiSubtitle.Services
+{
+    public class TranslationJob
+    {
+        public string Id { get; set; }
+        public string ItemId { get; set; }
+        public string ItemName { get; set; }
+        public string SeriesName { get; set; }
+        public string TargetLanguage { get; set; }
+        public int? SourceStreamIndex { get; set; }
+        public string SourceLanguage { get; set; }
+        public string SourceCodec { get; set; }
+        public string Status { get; set; } = "queued";
+        public int TotalCues { get; set; }
+        public int TranslatedCues { get; set; }
+        public string Error { get; set; }
+        public string OutputPath { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? StartedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+    }
+
+    public class TranslationManager
+    {
+        private const int MaxStoredJobs = 100;
+
+        private readonly IApplicationHost _host;
+        private readonly Func<PluginConfiguration> _configProvider;
+        private readonly ILogger _logger;
+
+        private readonly ConcurrentDictionary<string, TranslationJob> _jobs = new ConcurrentDictionary<string, TranslationJob>();
+        private readonly ConcurrentDictionary<string, CancellationTokenSource> _cts = new ConcurrentDictionary<string, CancellationTokenSource>();
+
+        public TranslationManager(IApplicationHost host, Func<PluginConfiguration> configProvider, ILogger logger)
+        {
+            _host = host;
+            _configProvider = configProvider;
+            _logger = logger;
+        }
+
+        public IReadOnlyList<TranslationJob> GetJobs()
+        {
+            return _jobs.Values
+                .OrderByDescending(j => j.CreatedAt)
+                .Take(MaxStoredJobs)
+                .ToList();
+        }
+
+        public TranslationJob GetJob(string id)
+        {
+            TranslationJob job;
+            return id != null && _jobs.TryGetValue(id, out job) ? job : null;
+        }
+
+        public bool Cancel(string id)
+        {
+            CancellationTokenSource cts;
+            if (id != null && _cts.TryGetValue(id, out cts))
+            {
+                try { cts.Cancel(); } catch { }
+                return true;
+            }
+            return false;
+        }
+
+        public TranslationJob Enqueue(BaseItem item, string targetLanguage, int? sourceStreamIndex)
+        {
+            if (item == null)
+                throw new TranslationException("找不到媒体条目。");
+
+            var config = _configProvider();
+            if (string.IsNullOrWhiteSpace(config.Endpoint))
+                throw new TranslationException("尚未配置 AI 服务端点，请先在插件设置中填写 Endpoint。");
+            if (string.IsNullOrWhiteSpace(config.Model))
+                throw new TranslationException("尚未配置模型名称，请先在插件设置中填写 Model。");
+
+            var language = string.IsNullOrWhiteSpace(targetLanguage)
+                ? (string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim())
+                : targetLanguage.Trim();
+
+            var job = new TranslationJob
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                ItemId = item.Id.ToString(),
+                ItemName = item.Name,
+                SeriesName = (item as MediaBrowser.Controller.Entities.TV.Episode)?.SeriesName,
+                TargetLanguage = language,
+                SourceStreamIndex = sourceStreamIndex,
+                Status = "queued",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _jobs[job.Id] = job;
+            TrimOldJobs();
+
+            var cts = new CancellationTokenSource();
+            _cts[job.Id] = cts;
+            Task.Run(() => RunJobAsync(job, cts.Token));
+            return job;
+        }
+
+        /// <summary>供计划任务使用：同步等待翻译完成。</summary>
+        public async Task<TranslationJob> TranslateAsync(BaseItem item, string targetLanguage, int? sourceStreamIndex, CancellationToken ct)
+        {
+            var job = Enqueue(item, targetLanguage, sourceStreamIndex);
+            while (!ct.IsCancellationRequested)
+            {
+                if (job.Status == "completed" || job.Status == "failed" || job.Status == "cancelled")
+                    return job;
+                await Task.Delay(300, ct).ConfigureAwait(false);
+            }
+            Cancel(job.Id);
+            return job;
+        }
+
+        private void TrimOldJobs()
+        {
+            if (_jobs.Count <= MaxStoredJobs)
+                return;
+
+            var stale = _jobs.Values
+                .Where(j => j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled")
+                .OrderBy(j => j.CreatedAt)
+                .Take(_jobs.Count - MaxStoredJobs)
+                .ToList();
+            foreach (var job in stale)
+            {
+                TranslationJob removed;
+                _jobs.TryRemove(job.Id, out removed);
+            }
+        }
+
+        private async Task RunJobAsync(TranslationJob job, CancellationToken ct)
+        {
+            job.Status = "running";
+            job.StartedAt = DateTime.UtcNow;
+            try
+            {
+                var itemGuid = Guid.Parse(job.ItemId);
+                var libraryManager = _host.Resolve<ILibraryManager>();
+                var item = libraryManager.GetItemById(itemGuid);
+                if (item == null)
+                    throw new TranslationException("媒体条目不存在，可能已被移除。");
+
+                var loc = _host.TryResolve<ILocalizationManager>();
+                var subtitleEncoder = _host.TryResolve<ISubtitleEncoder>();
+
+                var sources = GetMediaSources(item);
+                var source = sources.FirstOrDefault();
+                if (source == null)
+                    throw new TranslationException("该媒体没有可用的媒体源。");
+
+                var stream = SubtitleExtractor.PickSourceStream(source, job.TargetLanguage, loc, job.SourceStreamIndex);
+                if (stream == null)
+                    throw new TranslationException("没有找到可翻译的文本字幕（图形字幕无法翻译）。请先为该媒体准备至少一条文本字幕（外挂或内嵌）。");
+                if (!SubtitleExtractor.IsTextStream(stream))
+                    throw new TranslationException("所选字幕不是文本字幕，无法翻译。");
+
+                job.SourceLanguage = stream.Language;
+                job.SourceCodec = stream.Codec;
+
+                _logger.Info("AI Subtitle: 开始翻译 [{0}] {1} -> {2} (stream {3}, {4})",
+                    job.Id, job.ItemName, job.TargetLanguage, stream.Index, stream.Codec);
+
+                var sourceText = await SubtitleExtractor.ExtractAsync(item, source, stream, subtitleEncoder, _logger, ct).ConfigureAwait(false);
+                var document = SubtitleParser.Parse(sourceText, stream.IsExternal ? stream.Path : null);
+                if (document.Cues.Count == 0)
+                    throw new TranslationException("字幕内容为空或无法解析。");
+
+                job.TotalCues = document.Cues.Count;
+
+                var options = TranslationOptions.FromConfiguration(_configProvider());
+                options.TargetLanguage = job.TargetLanguage;
+
+                var translator = new SubtitleTranslator();
+                await translator.TranslateDocumentAsync(
+                    document,
+                    options,
+                    (done, total) =>
+                    {
+                        job.TranslatedCues = done;
+                        job.TotalCues = total;
+                    },
+                    ct).ConfigureAwait(false);
+
+                var srt = SubtitleParser.ToSrt(document);
+                var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc);
+                var directory = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                    Directory.CreateDirectory(directory);
+
+                File.WriteAllText(outputPath, srt, new UTF8Encoding(false));
+                job.OutputPath = outputPath;
+
+                await TryRefreshItemAsync(item, outputPath, ct).ConfigureAwait(false);
+
+                job.TranslatedCues = job.TotalCues;
+                job.Status = "completed";
+                job.CompletedAt = DateTime.UtcNow;
+                _logger.Info("AI Subtitle: 翻译完成 [{0}] -> {1}", job.Id, outputPath);
+            }
+            catch (OperationCanceledException)
+            {
+                job.Status = "cancelled";
+                job.Error = "任务已取消";
+                job.CompletedAt = DateTime.UtcNow;
+                _logger.Info("AI Subtitle: 翻译任务已取消 [{0}]", job.Id);
+            }
+            catch (Exception ex)
+            {
+                job.Status = "failed";
+                job.Error = ex.Message;
+                job.CompletedAt = DateTime.UtcNow;
+                _logger.ErrorException("AI Subtitle: 翻译失败 [{0}]", ex, job.Id);
+            }
+            finally
+            {
+                CancellationTokenSource cts;
+                _cts.TryRemove(job.Id, out cts);
+                if (cts != null)
+                    cts.Dispose();
+            }
+        }
+
+        private List<MediaBrowser.Model.Dto.MediaSourceInfo> GetMediaSources(BaseItem item)
+        {
+            try
+            {
+                var sources = item.GetMediaSources(false, false, null);
+                if (sources != null)
+                    return sources.ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("AI Subtitle: GetMediaSources 失败，尝试 MediaSourceManager: " + ex.Message);
+            }
+
+            try
+            {
+                var manager = _host.TryResolve<IMediaSourceManager>();
+                if (manager != null)
+                    return manager.GetStaticMediaSources(item, false, null, null)?.ToList() ?? new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("AI Subtitle: MediaSourceManager 获取媒体源失败: " + ex.Message);
+            }
+
+            return new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
+        }
+
+        private async Task TryRefreshItemAsync(BaseItem item, string outputPath, CancellationToken ct)
+        {
+            try
+            {
+                var fileSystem = _host.TryResolve<MediaBrowser.Model.IO.IFileSystem>();
+                if (fileSystem == null)
+                    return;
+
+                var options = new MetadataRefreshOptions(new DirectoryService(_logger, fileSystem))
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.Default,
+                    ImageRefreshMode = MetadataRefreshMode.ValidationOnly,
+                    ReplaceAllMetadata = false,
+                    ForceSave = false,
+                    EnableRemoteContentProbe = false,
+                    EnableSubtitleDownloading = false,
+                    EnableThumbnailImageExtraction = false
+                };
+                await item.RefreshMetadata(options, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 刷新失败不影响翻译结果，Emby 下次扫描媒体库时仍会发现新字幕
+                _logger.Warn("AI Subtitle: 刷新媒体条目失败（字幕文件已写入 {0}）: {1}", outputPath, ex.Message);
+            }
+        }
+    }
+}

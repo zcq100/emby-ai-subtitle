@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{60B7E9C6-4814-425C-927E-F04C3D9ACDA2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Emby.AiSubtitle", "src\Emby.AiSubtitle\Emby.AiSubtitle.csproj", "{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{8B86AE68-0AC1-484C-9CD7-A7BAF2290957}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Emby.AiSubtitle.Tests", "tests\Emby.AiSubtitle.Tests\Emby.AiSubtitle.Tests.csproj", "{49EDDB7A-1116-49C5-88DC-CB5A45702C8A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49EDDB7A-1116-49C5-88DC-CB5A45702C8A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49EDDB7A-1116-49C5-88DC-CB5A45702C8A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49EDDB7A-1116-49C5-88DC-CB5A45702C8A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49EDDB7A-1116-49C5-88DC-CB5A45702C8A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5CAFCF2B-49F2-4718-94E9-65ACCBBDD2A0} = {60B7E9C6-4814-425C-927E-F04C3D9ACDA2}
+		{49EDDB7A-1116-49C5-88DC-CB5A45702C8A} = {8B86AE68-0AC1-484C-9CD7-A7BAF2290957}
+	EndGlobalSection
+EndGlobal

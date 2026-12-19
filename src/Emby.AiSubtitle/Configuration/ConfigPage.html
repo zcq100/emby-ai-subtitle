@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI 字幕翻译设置</title>
+</head>
+<body>
+<div data-role="page" class="page type-interior pluginConfigurationPage AiSubtitleConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-collapse">
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="verticalSection">
+                <div class="sectionTitleContainer flex align-items-center">
+                    <h2 class="sectionTitle">AI 字幕翻译</h2>
+                </div>
+                <p class="description1">
+                    配置任意 OpenAI 兼容的 Chat Completions 服务（官方 OpenAI、DeepSeek、通义千问、Gemini 兼容端点、本地 Ollama / vLLM / One API 等）。
+                    在“AI 字幕翻译管理”页面中，可以查看缺少目标语言字幕的媒体并一键调用 AI 翻译。
+                    翻译结果会以 <code>&lt;视频文件名&gt;.ai.&lt;语言&gt;.srt</code> 的形式保存在视频同目录，Emby 会自动识别为外挂字幕。
+                </p>
+            </div>
+
+            <form class="AiSubtitleConfigurationForm">
+                <div is="emby-collapse" title="AI 服务配置">
+                    <div class="collapseContent">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtEndpoint">服务端点 (Endpoint):</label>
+                            <input is="emby-input" type="url" id="txtEndpoint" name="txtEndpoint" placeholder="https://api.openai.com/v1" class="emby-input">
+                            <div class="fieldDescription">
+                                填写 API 的 Base URL，例如 <code>https://api.openai.com/v1</code>、<code>https://api.deepseek.com/v1</code>。
+                                插件会自动拼接 <code>/chat/completions</code>；也可以直接填写完整的 <code>.../chat/completions</code> 地址。
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtApiKey">API Key:</label>
+                            <input is="emby-input" type="password" id="txtApiKey" name="txtApiKey" class="emby-input" autocomplete="off">
+                            <div class="fieldDescription">通过 <code>Authorization: Bearer &lt;API Key&gt;</code> 发送；使用无需鉴权的本地服务时可留空。</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtModel">模型 (Model):</label>
+                            <input is="emby-input" type="text" id="txtModel" name="txtModel" placeholder="gpt-4o-mini" class="emby-input">
+                            <div class="fieldDescription">例如 <code>gpt-4o-mini</code>、<code>deepseek-chat</code>、<code>qwen-plus</code> 等。</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtTargetLanguage">默认目标语言:</label>
+                            <input is="emby-input" type="text" id="txtTargetLanguage" name="txtTargetLanguage" placeholder="zh-CN" class="emby-input">
+                            <div class="fieldDescription">
+                                使用语言代码，例如简体中文 <code>zh-CN</code>、繁体中文 <code>zh-TW</code>、英语 <code>en</code>、日语 <code>ja</code>。
+                                同时也用于判断媒体是否已存在该语言的字幕文件。
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtExtraPrompt">附加翻译要求（可选）:</label>
+                            <textarea is="emby-input" rows="3" id="txtExtraPrompt" name="txtExtraPrompt" class="emby-input" placeholder="例如：人名保留英文原文；语气口语化。"></textarea>
+                            <div class="fieldDescription">会附加在系统提示词后面，用于控制术语、风格等。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div is="emby-collapse" title="翻译参数">
+                    <div class="collapseContent">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtBatchSize">每批字幕条数:</label>
+                            <input is="emby-input" type="number" min="1" max="200" id="txtBatchSize" name="txtBatchSize" class="emby-input">
+                            <div class="fieldDescription">每次请求发送给模型的最大字幕条数，默认 40。</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtMaxCharsPerRequest">每次请求字符上限:</label>
+                            <input is="emby-input" type="number" min="500" max="50000" id="txtMaxCharsPerRequest" name="txtMaxCharsPerRequest" class="emby-input">
+                            <div class="fieldDescription">每次请求发送的字幕文本字符上限，避免超出模型上下文，默认 6000。</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtTimeoutSeconds">请求超时（秒）:</label>
+                            <input is="emby-input" type="number" min="5" max="600" id="txtTimeoutSeconds" name="txtTimeoutSeconds" class="emby-input">
+                            <div class="fieldDescription">单次请求 AI 服务的超时时间，默认 120 秒。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div is="emby-collapse" title="自动翻译（计划任务）">
+                    <div class="collapseContent">
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input type="checkbox" is="emby-checkbox" id="chkAutoTranslateMissing">
+                                <span>启用自动翻译计划任务</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                启用后，“AI 字幕自动翻译”计划任务（默认每天凌晨 3 点运行）会扫描媒体库，自动为缺少目标语言字幕且已有文本字幕的媒体生成翻译字幕。
+                                也可在 Emby 控制台 -> 计划任务中手动运行该任务。
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtAutoTranslateMaxItems">每次任务最多翻译数量:</label>
+                            <input is="emby-input" type="number" min="1" max="50" id="txtAutoTranslateMaxItems" name="txtAutoTranslateMaxItems" class="emby-input">
+                            <div class="fieldDescription">每次计划任务运行最多处理多少个媒体条目，默认 3。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <br />
+                <div>
+                    <button is="emby-button" type="button" id="btnTest" class="raised button-alt emby-button"><span>测试连接</span></button>
+                    <button is="emby-button" type="submit" class="raised button-submit emby-button"><span>保存</span></button>
+                </div>
+                <div id="testResult" class="fieldDescription" style="margin-top:12px; white-space:pre-wrap;"></div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginUniqueId = "b3a6e2c1-7d4f-4a8b-9c5e-1f2a3b4c5d6e";
+
+            function setTestResult(ok, text) {
+                var el = document.getElementById('testResult');
+                if (!el) return;
+                el.style.color = ok ? '#2e7d32' : '#c62828';
+                el.textContent = text || '';
+            }
+
+            function aiApi(method, path, body) {
+                return new Promise(function (resolve, reject) {
+                    var url;
+                    try {
+                        url = ApiClient.getUrl(path);
+                    } catch (e) {
+                        url = path;
+                    }
+                    try {
+                        var token = ApiClient.accessToken ? ApiClient.accessToken() : '';
+                        if (token) {
+                            url += (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(token);
+                        }
+                    } catch (e2) { }
+                    var xhr = new XMLHttpRequest();
+                    xhr.open(method, url, true);
+                    try {
+                        var headerToken = ApiClient.accessToken ? ApiClient.accessToken() : '';
+                        if (headerToken) xhr.setRequestHeader('X-Emby-Token', headerToken);
+                    } catch (e4) { }
+                    if (body !== undefined && body !== null) {
+                        xhr.setRequestHeader('Content-Type', 'application/json');
+                    }
+                    xhr.onreadystatechange = function () {
+                        if (xhr.readyState !== 4) return;
+                        var text = xhr.responseText || '';
+                        var data = null;
+                        try { data = text ? JSON.parse(text) : null; } catch (e3) { data = null; }
+                        if (xhr.status >= 200 && xhr.status < 300) {
+                            if (data !== null) resolve(data);
+                            else reject(new Error(text || ('HTTP ' + xhr.status)));
+                        } else {
+                            var msg = (data && (data.Error || data.Message || data.error)) || text || ('HTTP ' + xhr.status);
+                            reject(new Error(typeof msg === 'string' ? msg : JSON.stringify(msg)));
+                        }
+                    };
+                    xhr.onerror = function () { reject(new Error('网络请求失败')); };
+                    xhr.send(body !== undefined && body !== null ? JSON.stringify(body) : null);
+                });
+            }
+
+            function fillForm(config) {
+                document.getElementById('txtEndpoint').value = config.Endpoint || '';
+                document.getElementById('txtApiKey').value = config.ApiKey || '';
+                document.getElementById('txtModel').value = config.Model || '';
+                document.getElementById('txtTargetLanguage').value = config.TargetLanguage || 'zh-CN';
+                document.getElementById('txtExtraPrompt').value = config.ExtraPrompt || '';
+                document.getElementById('txtBatchSize').value = config.BatchSize || 40;
+                document.getElementById('txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
+                document.getElementById('txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
+                document.getElementById('chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
+                document.getElementById('txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
+            }
+
+            function intVal(id, def) {
+                var v = parseInt(document.getElementById(id).value, 10);
+                return isNaN(v) ? def : v;
+            }
+
+            $('.AiSubtitleConfigurationPage').on('pageshow', function () {
+                if (window.Dashboard && Dashboard.showLoadingMsg) Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
+                    fillForm(config);
+                    setTestResult(true, '');
+                    if (window.Dashboard && Dashboard.hideLoadingMsg) Dashboard.hideLoadingMsg();
+                }).catch(function (err) {
+                    if (window.Dashboard && Dashboard.hideLoadingMsg) Dashboard.hideLoadingMsg();
+                    setTestResult(false, '读取配置失败: ' + (err && err.message ? err.message : err));
+                });
+            });
+
+            document.getElementById('btnTest').addEventListener('click', function () {
+                setTestResult(true, '正在测试连接...');
+                aiApi('POST', '/emby/AiSubtitle/Test', {
+                    Endpoint: document.getElementById('txtEndpoint').value,
+                    ApiKey: document.getElementById('txtApiKey').value,
+                    Model: document.getElementById('txtModel').value
+                }).then(function (res) {
+                    if (res && res.Success) setTestResult(true, res.Message || '连接成功');
+                    else setTestResult(false, (res && res.Error) || '连接失败');
+                }).catch(function (err) {
+                    setTestResult(false, '连接失败: ' + (err && err.message ? err.message : err));
+                });
+            });
+
+            $('.AiSubtitleConfigurationForm').on('submit', function (e) {
+                e.preventDefault();
+                ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
+                    config.Endpoint = document.getElementById('txtEndpoint').value.trim();
+                    config.ApiKey = document.getElementById('txtApiKey').value;
+                    config.Model = document.getElementById('txtModel').value.trim();
+                    config.TargetLanguage = document.getElementById('txtTargetLanguage').value.trim() || 'zh-CN';
+                    config.ExtraPrompt = document.getElementById('txtExtraPrompt').value;
+                    config.BatchSize = intVal('txtBatchSize', 40);
+                    config.MaxCharsPerRequest = intVal('txtMaxCharsPerRequest', 6000);
+                    config.TimeoutSeconds = intVal('txtTimeoutSeconds', 120);
+                    config.AutoTranslateMissing = document.getElementById('chkAutoTranslateMissing').checked;
+                    config.AutoTranslateMaxItems = intVal('txtAutoTranslateMaxItems', 3);
+                    return ApiClient.updatePluginConfiguration(pluginUniqueId, config);
+                }).then(function (result) {
+                    if (window.Dashboard && Dashboard.processPluginConfigurationUpdateResult) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    }
+                }).catch(function (err) {
+                    setTestResult(false, '保存失败: ' + (err && err.message ? err.message : err));
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

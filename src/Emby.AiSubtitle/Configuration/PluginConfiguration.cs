@@ -50,6 +50,11 @@ namespace Emby.AiSubtitle.Configuration
         public int TimeoutSeconds { get; set; } = 120;
 
         /// <summary>
+        /// 单个翻译任务内的并发批次数（1-10）。
+        /// </summary>
+        public int TaskConcurrency { get; set; } = 3;
+
+        /// <summary>
         /// 是否启用计划任务，自动翻译缺少目标语言字幕的媒体。
         /// </summary>
         public bool AutoTranslateMissing { get; set; }

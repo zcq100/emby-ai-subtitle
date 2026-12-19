@@ -296,7 +296,10 @@ namespace Emby.AiSubtitle.Services
             try
             {
                 var currentVersion = UpdateChecker.GetCurrentVersion();
-                var assemblyPath = typeof(Plugin).Assembly.Location;
+                // Emby 通过字节加载插件时 Assembly.Location 为空，优先使用插件宿主提供的路径
+                var assemblyPath = Plugin.Instance != null ? Plugin.Instance.AssemblyFilePath : null;
+                if (string.IsNullOrWhiteSpace(assemblyPath))
+                    assemblyPath = typeof(Plugin).Assembly.Location;
                 using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                 {
                     return Task.Run(() => UpdateChecker.InstallLatestAsync(currentVersion, assemblyPath, _logger, cts.Token)).GetAwaiter().GetResult();

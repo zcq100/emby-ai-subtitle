@@ -2,6 +2,11 @@
 
 本项目的主要变更记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.1] - 2026-12-19
+
+### 修复
+- 修复自更新时报“无法定位当前插件文件路径”的问题：改用 `Plugin.AssemblyFilePath` 获取插件路径（Emby 字节加载程序集时 `Assembly.Location` 为空）
+
 ## [1.4.0] - 2026-12-19
 
 ### 新增

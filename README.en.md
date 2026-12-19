@@ -34,7 +34,7 @@ All you need is an **Endpoint**, **API Key**, **model**, and **target language**
 2. Switch to **Translate**, select the target language (default `zh-CN`), and query media missing subtitles.
 3. Choose a source subtitle (auto-selected by default) and click **AI Translate**.
 4. Check progress, logs, or subtitle comparison in **Jobs**.
-5. After completion, select the target-language subtitle in the Emby player subtitle menu (`<video filename>.ai.<language>.srt`).
+5. After completion, select the target-language subtitle in the Emby player subtitle menu (`<video filename>.<provider>.<language>.srt`).
 
 > Emby clients do not allow third-party plugins to inject dynamic playback menu items, so the plugin pre-generates an external target-language subtitle and refreshes the media item after writing it.
 

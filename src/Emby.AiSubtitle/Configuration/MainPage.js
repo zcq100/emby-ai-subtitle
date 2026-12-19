@@ -611,8 +611,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             var logIcon = isFailed ? 'error_outline' : 'description';
             var logTitle = isFailed ? '查看错误信息和任务日志' : (logOpen ? '收起任务日志' : '查看任务日志');
 
-            var actions = '<button type="button" class="raised button-alt emby-button ai-view-btn" data-job-id="' + esc(job.Id) + '" title="查看源字幕与 AI 翻译字幕对比">' +
-                '<i class="md-icon ai-btn-icon">visibility</i><span>查看对比</span></button>' +
+            var actions = '<button type="button" class="raised button-alt emby-button ai-view-btn" data-job-id="' + esc(job.Id) + '" title="查看字幕（源字幕与 AI 翻译对比）">' +
+                '<i class="md-icon ai-btn-icon">visibility</i><span>查看字幕</span></button>' +
                 '<button type="button" class="raised button-alt emby-button ai-log-btn" data-job-id="' + esc(job.Id) + '" title="' + logTitle + '">' +
                 '<i class="md-icon ai-btn-icon">' + logIcon + '</i><span>' + logLabel + '</span></button>';
             if (active) {

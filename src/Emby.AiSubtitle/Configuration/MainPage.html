@@ -66,7 +66,11 @@
             .ai-job-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
             .ai-job-title { font-weight: 600; word-break: break-all; flex: 1 1 200px; min-width: 140px; }
             .ai-job-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-left: auto; align-items: center; white-space: nowrap; }
-            .ai-job-actions .emby-button { min-width: 0; padding: 4px 12px; margin: 0; }
+            .ai-job-actions .emby-button { min-width: 0; padding: 4px 12px; margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+            .ai-job-actions .ai-btn-icon { font-size: 16px; line-height: 1; font-family: 'Material Icons'; font-style: normal; font-weight: normal; }
+            .ai-job-actions .ai-delete-btn { color: #e53935 !important; border-color: rgba(229,57,53,.45) !important; }
+            .ai-job-actions .ai-delete-btn .ai-btn-icon { color: #e53935 !important; }
+            .ai-job-actions .ai-delete-btn:hover { background: rgba(229,57,53,.12) !important; }
             .ai-status-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; background: rgba(128,128,128,.2); }
             .ai-status-completed { background: rgba(46,125,50,.2); color: #43a047; }
             .ai-status-failed { background: rgba(198,40,40,.2); color: #e53935; }

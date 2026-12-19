@@ -2,6 +2,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     'use strict';
 
     var pluginUniqueId = 'b3a6e2c1-7d4f-4a8b-9c5e-1f2a3b4c5d6e';
+    var JOB_PAGE_SIZE = 20;
     var statusNames = {
         queued: '排队中',
         running: '翻译中',
@@ -361,6 +362,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         }).then(function (res) {
             if (res && res.Success) {
                 setListStatus(view, '已创建翻译任务，可在“翻译任务”标签页查看进度。', false);
+                view._aiJobsPage = 1;
                 updateJobCount(view);
             } else {
                 setListStatus(view, '创建翻译任务失败: ' + ((res && res.Error) || '未知错误'), true);
@@ -377,22 +379,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     // ---------- 翻译任务 ----------
 
     function updateJobCount(view) {
-        aiApi('GET', 'AiSubtitle/Jobs').then(function (data) {
+        aiApi('GET', 'AiSubtitle/Jobs?StartIndex=0&Limit=1').then(function (data) {
             if (!data || !data.Success) return;
-            renderJobBadge(view, data.Jobs || []);
-            if (view._aiActiveTab === 'jobs') renderJobs(view, data);
-            var hasActive = (data.Jobs || []).some(function (j) {
-                return j.Status === 'queued' || j.Status === 'running';
-            });
-            if (hasActive) startPolling(view);
+            var active = Number(data.ActiveCount || 0);
+            renderJobBadge(view, active);
+            if (active > 0) startPolling(view);
             else stopPolling(view);
         }, function () { });
     }
 
-    function renderJobBadge(view, jobs) {
-        var active = jobs.filter(function (j) {
-            return j.Status === 'queued' || j.Status === 'running';
-        }).length;
+    function renderJobBadge(view, active) {
         var badge = view.querySelector('#tabJobCount');
         if (badge) badge.textContent = active > 0 ? String(active) : '';
     }
@@ -411,10 +407,29 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return n.toLocaleString('en-US');
     }
 
+    function renderPager(view, total) {
+        var pager = view.querySelector('#jobsPager');
+        if (!pager) return;
+        var totalPages = Math.max(1, Math.ceil(total / JOB_PAGE_SIZE));
+        var page = view._aiJobsPage || 1;
+        if (page > totalPages) page = totalPages;
+        view._aiJobsPage = page;
+        if (total <= JOB_PAGE_SIZE) {
+            pager.hidden = true;
+            return;
+        }
+        pager.hidden = false;
+        view.querySelector('#jobsPageInfo').textContent = '第 ' + page + ' / ' + totalPages + ' 页，共 ' + total + ' 条';
+        view.querySelector('#btnJobsPrev').disabled = page <= 1;
+        view.querySelector('#btnJobsNext').disabled = page >= totalPages;
+    }
+
     function renderJobs(view, data) {
         var container = view.querySelector('#jobsContainer');
         var jobs = (data && data.Jobs) || [];
         view._aiLastJobs = jobs;
+        var totalCount = (data && typeof data.TotalCount === 'number') ? data.TotalCount : jobs.length;
+        renderPager(view, totalCount);
         if (!jobs.length) {
             container.innerHTML = '<div class="ai-empty">暂无翻译任务。在“翻译管理”中选择影片并点击“AI 翻译”即可创建任务。</div>';
             return;
@@ -483,18 +498,30 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     }
 
     function loadJobs(view) {
-        return aiApi('GET', 'AiSubtitle/Jobs').then(function (data) {
+        var page = view._aiJobsPage || 1;
+        if (page < 1) page = 1;
+        view._aiJobsPage = page;
+        var startIndex = (page - 1) * JOB_PAGE_SIZE;
+        return aiApi('GET', 'AiSubtitle/Jobs?StartIndex=' + startIndex + '&Limit=' + JOB_PAGE_SIZE).then(function (data) {
             if (!data || !data.Success) {
                 view.querySelector('#jobsContainer').innerHTML = '<div class="ai-empty">读取任务失败: ' + esc((data && data.Error) || '') + '</div>';
                 return;
             }
             var jobs = data.Jobs || [];
-            renderJobBadge(view, jobs);
+            var total = Number(data.TotalCount || 0);
+            var totalPages = Math.max(1, Math.ceil(total / JOB_PAGE_SIZE));
+            if (page > totalPages) {
+                view._aiJobsPage = totalPages;
+                return loadJobs(view);
+            }
+            if (!jobs.length && page > 1 && total > 0) {
+                view._aiJobsPage = page - 1;
+                return loadJobs(view);
+            }
+            var active = Number(data.ActiveCount || 0);
+            renderJobBadge(view, active);
             renderJobs(view, data);
-            var hasActive = jobs.some(function (j) {
-                return j.Status === 'queued' || j.Status === 'running';
-            });
-            if (hasActive) startPolling(view);
+            if (active > 0) startPolling(view);
             else stopPolling(view);
         }, function (err) {
             view.querySelector('#jobsContainer').innerHTML = '<div class="ai-empty">读取任务失败: ' + esc(err && err.message ? err.message : err) + '</div>';
@@ -607,6 +634,18 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         });
 
         view.querySelector('#btnRefreshJobs').addEventListener('click', function () {
+            loadJobs(view);
+        });
+
+        view.querySelector('#btnJobsPrev').addEventListener('click', function () {
+            var page = view._aiJobsPage || 1;
+            if (page <= 1) return;
+            view._aiJobsPage = page - 1;
+            loadJobs(view);
+        });
+
+        view.querySelector('#btnJobsNext').addEventListener('click', function () {
+            view._aiJobsPage = (view._aiJobsPage || 1) + 1;
             loadJobs(view);
         });
 

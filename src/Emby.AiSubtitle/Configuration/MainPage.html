@@ -57,6 +57,8 @@
             .ai-job-meta .ai-meta-item { white-space: nowrap; }
             .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; word-break: break-all; }
             .ai-job-log { margin: 10px 0 0; }
+            .ai-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+            .ai-page-info { font-size: 13px; opacity: .8; }
             .ai-modal-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 20px; }
             .ai-modal-overlay[hidden] { display: none !important; }
             .ai-modal { width: 100%; max-width: 460px; max-height: 86vh; display: flex; flex-direction: column; background: #1f232b; color: #eceff1; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
@@ -115,6 +117,11 @@
                     <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button"><span>刷新</span></button>
                 </div>
                 <div id="jobsContainer"></div>
+                <div id="jobsPager" class="ai-pager" hidden>
+                    <button is="emby-button" type="button" id="btnJobsPrev" class="raised button-alt emby-button"><span>上一页</span></button>
+                    <span id="jobsPageInfo" class="ai-page-info"></span>
+                    <button is="emby-button" type="button" id="btnJobsNext" class="raised button-alt emby-button"><span>下一页</span></button>
+                </div>
             </div>
         </div>
 

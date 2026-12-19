@@ -43,7 +43,8 @@ namespace Emby.AiSubtitle
             Instance = this;
             Host = applicationHost;
             _logger = logManager != null ? logManager.GetLogger("AiSubtitle") : null;
-            Jobs = new TranslationManager(applicationHost, () => Configuration, _logger);
+            var jobsStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.jobs.json");
+            Jobs = new TranslationManager(applicationHost, () => Configuration, _logger, jobsStoragePath);
             _logger?.Info("AI 字幕插件已加载。");
         }
 

@@ -100,6 +100,7 @@ namespace Emby.AiSubtitle.Services
 
         private readonly ConcurrentDictionary<string, TranslationJob> _jobs = new ConcurrentDictionary<string, TranslationJob>();
         private readonly ConcurrentDictionary<string, CancellationTokenSource> _cts = new ConcurrentDictionary<string, CancellationTokenSource>();
+        private readonly object _enqueueLock = new object();
 
         private int GetMaxStoredJobs()
         {
@@ -200,6 +201,16 @@ namespace Emby.AiSubtitle.Services
                 .ToList();
         }
 
+        public TranslationJob GetActiveJob(Guid itemId, string targetLanguage)
+        {
+            var itemIdText = itemId.ToString();
+            var lang = (targetLanguage ?? string.Empty).Trim();
+            return _jobs.Values.FirstOrDefault(j =>
+                (j.Status == "queued" || j.Status == "running") &&
+                string.Equals(j.ItemId, itemIdText, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals((j.TargetLanguage ?? string.Empty).Trim(), lang, StringComparison.OrdinalIgnoreCase));
+        }
+
         public bool HasFailedJob(Guid itemId, string targetLanguage)
         {
             var itemIdText = itemId.ToString();
@@ -242,27 +253,45 @@ namespace Emby.AiSubtitle.Services
                 ? (string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim())
                 : targetLanguage.Trim();
 
-            var job = new TranslationJob
+            TranslationJob job;
+            CancellationTokenSource cts;
+            var itemIdText = item.Id.ToString();
+            lock (_enqueueLock)
             {
-                Id = Guid.NewGuid().ToString("N"),
-                ItemId = item.Id.ToString(),
-                ItemName = item.Name,
-                SeriesName = (item as MediaBrowser.Controller.Entities.TV.Episode)?.SeriesName,
-                TargetLanguage = language,
-                SourceStreamIndex = sourceStreamIndex,
-                Status = "queued",
-                CreatedAt = DateTime.UtcNow
-            };
+                // 同一媒体 + 同一目标语言已有进行中的任务时直接复用，避免重复提交/重复消耗 token
+                var existing = _jobs.Values.FirstOrDefault(j =>
+                    (j.Status == "queued" || j.Status == "running") &&
+                    string.Equals(j.ItemId, itemIdText, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals((j.TargetLanguage ?? string.Empty).Trim(), language, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                {
+                    _logger?.Info("AI Subtitle: 条目 {0} 已有进行中的翻译任务 [{1}]，跳过重复创建", item.Name, existing.Id);
+                    return existing;
+                }
 
-            job.AddLog("创建任务：" + item.Name + " -> " + language + "，源字幕：" +
-                (sourceStreamIndex.HasValue ? "#" + sourceStreamIndex.Value : "自动选择"));
+                job = new TranslationJob
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    ItemId = itemIdText,
+                    ItemName = item.Name,
+                    SeriesName = (item as MediaBrowser.Controller.Entities.TV.Episode)?.SeriesName,
+                    TargetLanguage = language,
+                    SourceStreamIndex = sourceStreamIndex,
+                    Status = "queued",
+                    CreatedAt = DateTime.UtcNow
+                };
 
-            _jobs[job.Id] = job;
-            TrimOldJobs();
-            SaveJobs();
+                job.AddLog("创建任务：" + item.Name + " -> " + language + "，源字幕：" +
+                    (sourceStreamIndex.HasValue ? "#" + sourceStreamIndex.Value : "自动选择"));
 
-            var cts = new CancellationTokenSource();
-            _cts[job.Id] = cts;
+                _jobs[job.Id] = job;
+                TrimOldJobs();
+                SaveJobs();
+
+                cts = new CancellationTokenSource();
+                _cts[job.Id] = cts;
+            }
+
             Task.Run(() => RunJobAsync(job, cts.Token));
             return job;
         }

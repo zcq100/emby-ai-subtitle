@@ -111,6 +111,19 @@ namespace Emby.AiSubtitle.Tests
             Assert.Equal(expected, LanguageHelper.GetFileLanguageToken(input));
         }
 
+        [Theory]
+        [InlineData("chi", null, null, true)]
+        [InlineData("eng", "Chinese", null, true)]
+        [InlineData(null, null, "简体中文", true)]
+        [InlineData("zh-CN", null, null, true)]
+        [InlineData("zh-Hant", null, null, true)]
+        [InlineData("eng", "English", "English [SDH]", false)]
+        [InlineData("fre", null, "Français", false)]
+        public void IsChineseSubtitle_DetectsChineseTags(string lang, string display, string title, bool expected)
+        {
+            Assert.Equal(expected, LanguageHelper.IsChineseSubtitle(lang, display, title));
+        }
+
         [Fact]
         public void BuildOutputPath_UsesAiMarkerAndLanguage()
         {

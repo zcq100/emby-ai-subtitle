@@ -435,14 +435,23 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             var cancelBtn = (job.Status === 'queued' || job.Status === 'running')
                 ? '<button type="button" class="ai-cancel-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;">取消</button>'
                 : '';
+            var logOpen = !!(view._aiOpenJobLogs && view._aiOpenJobLogs[job.Id]);
+            var logLabel = job.Status === 'failed'
+                ? (logOpen ? '隐藏错误信息' : '查看错误信息')
+                : (logOpen ? '隐藏日志' : '查看日志');
+            var logBtn = '<button type="button" class="ai-log-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;margin-right:6px;">' + logLabel + '</button>';
             html += '<tr>' +
                 '<td style="word-break:break-all;">' + esc(name || '') + '</td>' +
                 '<td>' + esc(job.TargetLanguage || '') + '</td>' +
                 '<td>' + esc(status) + '</td>' +
                 '<td><progress class="ai-progress" max="100" value="' + percent + '"></progress> ' + percent + '%</td>' +
                 '<td style="word-break:break-all;">' + esc(detail) + '</td>' +
-                '<td>' + cancelBtn + '</td>' +
+                '<td style="white-space:nowrap;">' + logBtn + cancelBtn + '</td>' +
                 '</tr>';
+            if (logOpen) {
+                var logLines = (job.Log && job.Log.length) ? job.Log.join('\n') : ((job.Error ? job.Error : '') || '暂无日志');
+                html += '<tr class="ai-job-log-row"><td colspan="6"><pre class="ai-job-log">' + esc(logLines) + '</pre></td></tr>';
+            }
         });
         html += '</tbody></table></div>';
         container.innerHTML = html;
@@ -515,6 +524,15 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         });
 
         view.querySelector('#jobsContainer').addEventListener('click', function (e) {
+            var logBtn = e.target.closest ? e.target.closest('.ai-log-btn') : null;
+            if (logBtn) {
+                var logJobId = logBtn.getAttribute('data-job-id');
+                view._aiOpenJobLogs = view._aiOpenJobLogs || {};
+                view._aiOpenJobLogs[logJobId] = !view._aiOpenJobLogs[logJobId];
+                loadJobs(view);
+                return;
+            }
+
             var btn = e.target.closest ? e.target.closest('.ai-cancel-btn') : null;
             if (!btn) return;
             var jobId = btn.getAttribute('data-job-id');

@@ -125,6 +125,33 @@ namespace Emby.AiSubtitle.Subtitles
             }
         }
 
+        /// <summary>判断字幕的语言/显示名/标题是否带有中文（Chinese）标签。</summary>
+        public static bool IsChineseSubtitle(string language, string displayLanguage, string title, ILocalizationManager loc = null)
+        {
+            var values = new[] { language, displayLanguage, title };
+            foreach (var raw in values)
+            {
+                if (string.IsNullOrWhiteSpace(raw))
+                    continue;
+
+                var text = raw.Trim();
+                var key = text.ToLowerInvariant().Replace('_', '-');
+                if (key == "zh" || key.StartsWith("zh-", StringComparison.Ordinal) ||
+                    key == "chi" || key == "zho" || key == "chs" || key == "cht" || key == "zhs" || key == "zht")
+                    return true;
+
+                if (GetBaseLanguage(text, loc) == "zh")
+                    return true;
+
+                if (key.Contains("chinese") || key.Contains("mandarin") || key.Contains("cantonese") ||
+                    text.Contains("中文") || text.Contains("简体") || text.Contains("繁体") || text.Contains("繁體") ||
+                    text.Contains("简中") || text.Contains("繁中"))
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>把目标语言转换为写入字幕文件名用的语言标记，如 zh-CN / en / zho。</summary>
         public static string GetFileLanguageToken(string targetLanguage, ILocalizationManager loc = null)
         {

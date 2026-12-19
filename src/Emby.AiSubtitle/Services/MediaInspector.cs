@@ -169,7 +169,8 @@ namespace Emby.AiSubtitle.Services
             {
                 Recursive = true,
                 StartIndex = offset,
-                Limit = QueryChunkSize
+                Limit = QueryChunkSize,
+                OrderBy = new[] { ("DateCreated", SortOrder.Descending) }
             };
 
             switch (variant)
@@ -227,8 +228,16 @@ namespace Emby.AiSubtitle.Services
             if (source?.MediaStreams == null)
                 return info;
 
+            var targetIsChinese = LanguageHelper.GetBaseLanguage(targetLanguage, loc) == "zh";
             foreach (var stream in source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle))
             {
+                // 目标语言为中文时，过滤掉带 Chinese 标签的字幕流，并视为已有目标语言字幕
+                if (targetIsChinese && LanguageHelper.IsChineseSubtitle(stream.Language, stream.DisplayLanguage, stream.Title, loc))
+                {
+                    info.HasTargetSubtitle = true;
+                    continue;
+                }
+
                 var streamInfo = new SubtitleStreamInfo
                 {
                     Index = stream.Index,
@@ -245,7 +254,7 @@ namespace Emby.AiSubtitle.Services
                 info.Subtitles.Add(streamInfo);
             }
 
-            info.HasTargetSubtitle = info.Subtitles.Any(s => s.MatchesTarget);
+            info.HasTargetSubtitle = info.HasTargetSubtitle || info.Subtitles.Any(s => s.MatchesTarget);
             info.CanTranslate = info.Subtitles.Any(s => s.IsText);
             return info;
         }

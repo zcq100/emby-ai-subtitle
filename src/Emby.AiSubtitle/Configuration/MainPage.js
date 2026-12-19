@@ -604,17 +604,24 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
             var active = job.Status === 'queued' || job.Status === 'running';
             var logOpen = !!(view._aiOpenJobLogs && view._aiOpenJobLogs[job.Id]);
-            var logLabel = job.Status === 'failed'
-                ? (logOpen ? '隐藏错误信息' : '查看错误信息')
-                : (logOpen ? '隐藏日志' : '查看日志');
+            var isFailed = job.Status === 'failed';
+            var logLabel = isFailed
+                ? (logOpen ? '收起错误' : '查看错误')
+                : (logOpen ? '收起日志' : '查看日志');
+            var logIcon = isFailed ? 'error_outline' : 'description';
+            var logTitle = isFailed ? '查看错误信息和任务日志' : (logOpen ? '收起任务日志' : '查看任务日志');
 
-            var actions = '<button type="button" class="raised button-alt emby-button ai-view-btn" data-job-id="' + esc(job.Id) + '">查看</button>' +
-                '<button type="button" class="raised button-alt emby-button ai-log-btn" data-job-id="' + esc(job.Id) + '">' + logLabel + '</button>';
+            var actions = '<button type="button" class="raised button-alt emby-button ai-view-btn" data-job-id="' + esc(job.Id) + '" title="查看源字幕与 AI 翻译字幕对比">' +
+                '<i class="md-icon ai-btn-icon">visibility</i><span>查看对比</span></button>' +
+                '<button type="button" class="raised button-alt emby-button ai-log-btn" data-job-id="' + esc(job.Id) + '" title="' + logTitle + '">' +
+                '<i class="md-icon ai-btn-icon">' + logIcon + '</i><span>' + logLabel + '</span></button>';
             if (active) {
-                actions += '<button type="button" class="raised button-alt emby-button ai-cancel-btn" data-job-id="' + esc(job.Id) + '">取消</button>';
+                actions += '<button type="button" class="raised button-alt emby-button ai-cancel-btn" data-job-id="' + esc(job.Id) + '" title="取消翻译任务">' +
+                    '<i class="md-icon ai-btn-icon">cancel</i><span>取消</span></button>';
             }
-            actions += '<button type="button" class="raised button-alt emby-button ai-delete-btn" data-job-id="' + esc(job.Id) + '"' +
-                (active ? ' disabled="disabled" title="任务进行中，取消后可删除"' : '') + '>删除</button>';
+            actions += '<button type="button" class="raised button-alt emby-button ai-delete-btn" data-job-id="' + esc(job.Id) + '" title="' +
+                (active ? '任务进行中，取消后可删除' : '删除任务记录') + '"' +
+                (active ? ' disabled="disabled"' : '') + '><i class="md-icon ai-btn-icon">delete</i><span>删除</span></button>';
 
             var progressHtml = '';
             if (job.TotalCues > 0 || active || job.Status === 'completed') {

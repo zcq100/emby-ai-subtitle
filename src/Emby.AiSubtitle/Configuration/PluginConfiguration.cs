@@ -1,0 +1,61 @@
+using MediaBrowser.Model.Plugins;
+
+namespace Emby.AiSubtitle.Configuration
+{
+    /// <summary>
+    /// 插件配置，保存在 Emby 的 plugin configurations 目录（XML）。
+    /// </summary>
+    public class PluginConfiguration : BasePluginConfiguration
+    {
+        /// <summary>
+        /// OpenAI 兼容服务的端点，例如 https://api.openai.com/v1，
+        /// 也可以直接填写完整的 .../chat/completions 地址。
+        /// </summary>
+        public string Endpoint { get; set; } = "https://api.openai.com/v1";
+
+        /// <summary>
+        /// API Key，通过 Authorization: Bearer 发送。本地服务可留空。
+        /// </summary>
+        public string ApiKey { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 模型名称。
+        /// </summary>
+        public string Model { get; set; } = "gpt-4o-mini";
+
+        /// <summary>
+        /// 默认目标语言，如 zh-CN、zh-TW、en、ja。
+        /// </summary>
+        public string TargetLanguage { get; set; } = "zh-CN";
+
+        /// <summary>
+        /// 附加给模型的翻译要求（可选）。
+        /// </summary>
+        public string ExtraPrompt { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 每次请求最多翻译多少条字幕。
+        /// </summary>
+        public int BatchSize { get; set; } = 40;
+
+        /// <summary>
+        /// 每次请求发送的字幕文本字符上限。
+        /// </summary>
+        public int MaxCharsPerRequest { get; set; } = 6000;
+
+        /// <summary>
+        /// 单次 HTTP 请求超时时间（秒）。
+        /// </summary>
+        public int TimeoutSeconds { get; set; } = 120;
+
+        /// <summary>
+        /// 是否启用计划任务，自动翻译缺少目标语言字幕的媒体。
+        /// </summary>
+        public bool AutoTranslateMissing { get; set; }
+
+        /// <summary>
+        /// 每次自动任务最多翻译多少个媒体条目。
+        /// </summary>
+        public int AutoTranslateMaxItems { get; set; } = 3;
+    }
+}

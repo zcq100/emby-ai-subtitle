@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Emby.AiSubtitle</AssemblyName>
+    <RootNamespace>Emby.AiSubtitle</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>Emby.AiSubtitle</Authors>
+    <Description>AI subtitle translation plugin for Emby (OpenAI-compatible endpoints).</Description>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Emby 编译期引用，不随插件发布 -->
+    <PackageReference Include="MediaBrowser.Server.Core" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="MediaBrowser.Common" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
+    <!-- 这些程序集已包含在 .NET 运行时中，不随插件发布，避免与宿主运行时冲突 -->
+    <PackageReference Update="System.Memory" ExcludeAssets="runtime" />
+    <PackageReference Update="System.Buffers" ExcludeAssets="runtime" />
+    <PackageReference Update="System.Numerics.Vectors" ExcludeAssets="runtime" />
+    <PackageReference Update="System.Runtime.CompilerServices.Unsafe" ExcludeAssets="runtime" />
+    <PackageReference Update="System.Text.Encoding.CodePages" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Configuration\ConfigPage.html" />
+    <None Remove="Configuration\TranslatePage.html" />
+    <EmbeddedResource Include="Configuration\ConfigPage.html" />
+    <EmbeddedResource Include="Configuration\TranslatePage.html" />
+  </ItemGroup>
+
+  <!-- 打包成 Emby 插件 zip（Release 构建自动生成） -->
+  <Target Name="PackagePlugin" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+    <PropertyGroup>
+      <_StageDir>$(IntermediateOutputPath)plugin-stage\</_StageDir>
+      <_ZipFile>$(BaseOutputPath)$(AssemblyName).$(Version).zip</_ZipFile>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_StageDir)" />
+    <MakeDir Directories="$(_StageDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(_StageDir)" />
+    <Copy SourceFiles="@(CopyLocalDependency)" DestinationFolder="$(_StageDir)" Condition="'@(CopyLocalDependency)' != ''" />
+    <!-- 复制输出目录里除 Emby 程序集以外的依赖 -->
+    <ItemGroup>
+      <_Deps Include="$(OutDir)*.dll" Exclude="$(OutDir)Emby.*.dll;$(OutDir)MediaBrowser.*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_Deps)" DestinationFolder="$(_StageDir)" />
+    <ZipDirectory SourceDirectory="$(_StageDir)" DestinationFile="$(_ZipFile)" Overwrite="true" />
+    <Message Importance="high" Text="Plugin package: $(_ZipFile)" />
+  </Target>
+
+</Project>

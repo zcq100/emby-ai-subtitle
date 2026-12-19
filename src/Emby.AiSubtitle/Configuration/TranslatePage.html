@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI 字幕翻译管理</title>
+</head>
+<body>
+<div data-role="page" class="page type-interior pluginConfigurationPage AiSubtitleTranslatePage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="verticalSection">
+                <div class="sectionTitleContainer flex align-items-center">
+                    <h2 class="sectionTitle">AI 字幕翻译管理</h2>
+                </div>
+                <p class="description1">
+                    列出媒体库中缺少目标语言字幕的影片/剧集。选择一条已有文本字幕（外挂或内嵌），点击“AI 翻译”，
+                    插件会调用“AI 字幕翻译”设置中配置的服务生成翻译字幕，保存为 <code>&lt;视频文件名&gt;.ai.&lt;语言&gt;.srt</code>，
+                    随后在 Emby 播放器的字幕菜单中选择该语言字幕即可。
+                </p>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:12px;">
+                <div class="inputContainer" style="margin:0; min-width:150px;">
+                    <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtTargetLanguage">目标语言:</label>
+                    <input is="emby-input" type="text" id="txtTargetLanguage" class="emby-input" placeholder="zh-CN">
+                </div>
+                <div class="inputContainer" style="margin:0; flex:1; min-width:220px;">
+                    <label class="inputLabel inputLabel-float inputLabelUnfocused" for="txtSearch">搜索片名:</label>
+                    <input is="emby-input" type="text" id="txtSearch" class="emby-input" placeholder="留空显示全部">
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0 0 8px 0;">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkOnlyMissing" checked="checked">
+                        <span>仅显示缺少目标语言字幕</span>
+                    </label>
+                </div>
+                <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button" style="margin-bottom:8px;"><span>查询</span></button>
+            </div>
+
+            <div id="listStatus" class="fieldDescription" style="margin-bottom:8px; white-space:pre-wrap;"></div>
+            <div id="itemsContainer"></div>
+
+            <div class="verticalSection" style="margin-top:24px;">
+                <div class="sectionTitleContainer flex align-items-center">
+                    <h3 class="sectionTitle">翻译任务</h3>
+                    <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button" style="margin-left:auto;"><span>刷新</span></button>
+                </div>
+                <div id="jobsContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginUniqueId = "b3a6e2c1-7d4f-4a8b-9c5e-1f2a3b4c5d6e";
+            var pollTimer = null;
+            var pageEl = document.querySelector('.AiSubtitleTranslatePage');
+
+            function esc(value) {
+                return String(value === null || value === undefined ? '' : value)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function aiApi(method, path, body) {
+                return new Promise(function (resolve, reject) {
+                    var url;
+                    try {
+                        url = ApiClient.getUrl(path);
+                    } catch (e) {
+                        url = path;
+                    }
+                    try {
+                        var token = ApiClient.accessToken ? ApiClient.accessToken() : '';
+                        if (token) {
+                            url += (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(token);
+                        }
+                    } catch (e2) { }
+                    var xhr = new XMLHttpRequest();
+                    xhr.open(method, url, true);
+                    try {
+                        var headerToken = ApiClient.accessToken ? ApiClient.accessToken() : '';
+                        if (headerToken) xhr.setRequestHeader('X-Emby-Token', headerToken);
+                    } catch (e4) { }
+                    if (body !== undefined && body !== null) {
+                        xhr.setRequestHeader('Content-Type', 'application/json');
+                    }
+                    xhr.onreadystatechange = function () {
+                        if (xhr.readyState !== 4) return;
+                        var text = xhr.responseText || '';
+                        var data = null;
+                        try { data = text ? JSON.parse(text) : null; } catch (e3) { data = null; }
+                        if (xhr.status >= 200 && xhr.status < 300) {
+                            if (data !== null) resolve(data);
+                            else reject(new Error(text || ('HTTP ' + xhr.status)));
+                        } else {
+                            var msg = (data && (data.Error || data.Message || data.error)) || text || ('HTTP ' + xhr.status);
+                            reject(new Error(typeof msg === 'string' ? msg : JSON.stringify(msg)));
+                        }
+                    };
+                    xhr.onerror = function () { reject(new Error('网络请求失败')); };
+                    xhr.send(body !== undefined && body !== null ? JSON.stringify(body) : null);
+                });
+            }
+
+            function setListStatus(text, isError) {
+                var el = document.getElementById('listStatus');
+                el.style.color = isError ? '#c62828' : '';
+                el.textContent = text || '';
+            }
+
+            function formatTitle(item) {
+                if (item.SeriesName) {
+                    var se = '';
+                    if (item.SeasonNumber !== null && item.SeasonNumber !== undefined) {
+                        se += 'S' + String(item.SeasonNumber).padStart(2, '0');
+                    }
+                    if (item.EpisodeNumber !== null && item.EpisodeNumber !== undefined) {
+                        se += 'E' + String(item.EpisodeNumber).padStart(2, '0');
+                    }
+                    return item.SeriesName + ' ' + se + ' - ' + item.Name;
+                }
+                return (item.Name || '(未命名)') + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : '');
+            }
+
+            function renderItems(data) {
+                var container = document.getElementById('itemsContainer');
+                var items = data.Items || [];
+                if (!items.length) {
+                    container.innerHTML = '<div class="fieldDescription" style="padding:16px 0;">没有符合条件的媒体。</div>';
+                    return;
+                }
+
+                var html = '';
+                items.forEach(function (item) {
+                    var title = formatTitle(item);
+                    var badges = '';
+                    if (item.HasTargetSubtitle) {
+                        badges += '<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:10px;background:#e8f5e9;color:#2e7d32;font-size:12px;">已有目标语言字幕</span>';
+                    }
+                    if (item.HasAiSubtitle) {
+                        badges += '<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:10px;background:#e3f2fd;color:#1565c0;font-size:12px;">已有 AI 翻译</span>';
+                    }
+                    (item.Subtitles || []).forEach(function (s) {
+                        var color = s.IsText ? (s.MatchesTarget ? '#2e7d32' : '#555') : '#b26a00';
+                        var bg = s.IsText ? (s.MatchesTarget ? '#e8f5e9' : '#f0f0f0') : '#fff3e0';
+                        var label = (s.DisplayLanguage || s.Language || '未知') +
+                            ' · ' + (s.Codec || '?') +
+                            ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                            (s.IsText ? '' : ' · 图形');
+                        badges += '<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:12px;">' + esc(label) + '</span>';
+                    });
+                    if (!(item.Subtitles || []).length) {
+                        badges += '<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:10px;background:#ffebee;color:#c62828;font-size:12px;">无字幕流</span>';
+                    }
+
+                    var options = '<option value="">自动选择</option>';
+                    (item.Subtitles || []).forEach(function (s) {
+                        if (!s.IsText) return;
+                        var label2 = (s.DisplayLanguage || s.Language || '未知') +
+                            ' · ' + (s.Codec || '?') +
+                            ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                            (s.Title ? ' · ' + s.Title : '');
+                        options += '<option value="' + s.Index + '">' + esc(label2) + '</option>';
+                    });
+
+                    var disabled = !item.CanTranslate;
+                    html += '<div class="listItem listItem-border" data-item-id="' + esc(item.Id) + '" style="display:block;padding:12px;">' +
+                        '<div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;">' +
+                        '<div style="min-width:0;flex:1;">' +
+                        '<div style="font-weight:600;word-break:break-all;">' + esc(title) + '</div>' +
+                        '<div class="fieldDescription" style="word-break:break-all;">' + esc(item.Path || '') + '</div>' +
+                        '<div style="margin-top:6px;">' + badges + '</div>' +
+                        '</div>' +
+                        '<div style="white-space:nowrap;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">' +
+                        '<select class="emby-select emby-select-withcolor ai-source-select" style="min-width:180px;max-width:300px;"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
+                        '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
+                        '</div>' +
+                        '</div>' +
+                        '</div>';
+                });
+
+                container.innerHTML = html;
+
+                Array.prototype.forEach.call(container.querySelectorAll('.ai-translate-btn'), function (btn) {
+                    btn.addEventListener('click', function () {
+                        var row = btn.closest('[data-item-id]');
+                        var itemId = row.getAttribute('data-item-id');
+                        var select = row.querySelector('.ai-source-select');
+                        var sourceIndex = null;
+                        if (select && select.value !== '') {
+                            sourceIndex = parseInt(select.value, 10);
+                            if (isNaN(sourceIndex)) sourceIndex = null;
+                        }
+                        var targetLanguage = document.getElementById('txtTargetLanguage').value.trim();
+                        btn.disabled = true;
+                        btn.textContent = '提交中...';
+                        aiApi('POST', '/emby/AiSubtitle/Translate', {
+                            ItemId: itemId,
+                            TargetLanguage: targetLanguage || null,
+                            SourceStreamIndex: sourceIndex
+                        }).then(function (res) {
+                            if (res && res.Success) {
+                                setListStatus('已创建翻译任务。', false);
+                                loadJobs();
+                            } else {
+                                setListStatus('创建翻译任务失败: ' + ((res && res.Error) || '未知错误'), true);
+                            }
+                            btn.disabled = false;
+                            btn.textContent = 'AI 翻译';
+                        }).catch(function (err) {
+                            setListStatus('创建翻译任务失败: ' + (err && err.message ? err.message : err), true);
+                            btn.disabled = false;
+                            btn.textContent = 'AI 翻译';
+                        });
+                    });
+                });
+            }
+
+            function loadItems() {
+                var targetLanguage = document.getElementById('txtTargetLanguage').value.trim();
+                var search = document.getElementById('txtSearch').value.trim();
+                var onlyMissing = document.getElementById('chkOnlyMissing').checked;
+                var url = '/emby/AiSubtitle/Items?Limit=50&StartIndex=0' +
+                    '&TargetLanguage=' + encodeURIComponent(targetLanguage) +
+                    '&Search=' + encodeURIComponent(search) +
+                    '&OnlyMissing=' + (onlyMissing ? 'true' : 'false');
+                setListStatus('正在查询媒体库...', false);
+                document.getElementById('itemsContainer').innerHTML = '';
+                aiApi('GET', url).then(function (data) {
+                    if (!data || !data.Success) {
+                        setListStatus('查询失败: ' + ((data && data.Error) || '未知错误'), true);
+                        return;
+                    }
+                    renderItems(data);
+                    var count = (data.Items || []).length;
+                    if (!data.Exhausted && count >= 50) {
+                        setListStatus('显示前 ' + count + ' 条结果，可使用搜索缩小范围。', false);
+                    } else {
+                        setListStatus('共 ' + (data.TotalCount || count) + ' 条。', false);
+                    }
+                }).catch(function (err) {
+                    setListStatus('查询失败: ' + (err && err.message ? err.message : err), true);
+                });
+            }
+
+            var statusNames = {
+                queued: '排队中',
+                running: '翻译中',
+                completed: '已完成',
+                failed: '失败',
+                cancelled: '已取消'
+            };
+
+            function renderJobs(data) {
+                var container = document.getElementById('jobsContainer');
+                var jobs = (data && data.Jobs) || [];
+                if (!jobs.length) {
+                    container.innerHTML = '<div class="fieldDescription" style="padding:8px 0;">暂无翻译任务。</div>';
+                    return;
+                }
+
+                var html = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;">' +
+                    '<thead><tr>' +
+                    '<th style="text-align:left;padding:6px;">媒体</th>' +
+                    '<th style="text-align:left;padding:6px;">目标语言</th>' +
+                    '<th style="text-align:left;padding:6px;">状态</th>' +
+                    '<th style="text-align:left;padding:6px;">进度</th>' +
+                    '<th style="text-align:left;padding:6px;">结果</th>' +
+                    '<th style="text-align:left;padding:6px;"></th>' +
+                    '</tr></thead><tbody>';
+
+                jobs.forEach(function (job) {
+                    var name = job.SeriesName ? (job.SeriesName + ' - ' + job.ItemName) : job.ItemName;
+                    var percent = 0;
+                    if (job.TotalCues > 0) {
+                        percent = Math.min(100, Math.round(job.TranslatedCues * 1000 / job.TotalCues) / 10);
+                    } else if (job.Status === 'completed') {
+                        percent = 100;
+                    }
+                    var status = statusNames[job.Status] || job.Status || '';
+                    var detail = '';
+                    if (job.Status === 'running') {
+                        detail = (job.TranslatedCues || 0) + ' / ' + (job.TotalCues || 0) + ' 条 (' + percent + '%)';
+                    } else if (job.Status === 'failed') {
+                        detail = job.Error || '';
+                    } else if (job.Status === 'completed') {
+                        detail = job.OutputPath || '';
+                    }
+                    var cancelBtn = (job.Status === 'queued' || job.Status === 'running')
+                        ? '<button type="button" class="ai-cancel-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 8px;">取消</button>'
+                        : '';
+                    html += '<tr style="border-top:1px solid rgba(128,128,128,0.2);">' +
+                        '<td style="padding:6px;word-break:break-all;">' + esc(name || '') + '</td>' +
+                        '<td style="padding:6px;">' + esc(job.TargetLanguage || '') + '</td>' +
+                        '<td style="padding:6px;">' + esc(status) + '</td>' +
+                        '<td style="padding:6px;"><progress max="100" value="' + percent + '" style="width:80px;vertical-align:middle;"></progress> ' + percent + '%</td>' +
+                        '<td style="padding:6px;word-break:break-all;">' + esc(detail) + '</td>' +
+                        '<td style="padding:6px;">' + cancelBtn + '</td>' +
+                        '</tr>';
+                });
+                html += '</tbody></table></div>';
+                container.innerHTML = html;
+
+                Array.prototype.forEach.call(container.querySelectorAll('.ai-cancel-btn'), function (btn) {
+                    btn.addEventListener('click', function () {
+                        var jobId = btn.getAttribute('data-job-id');
+                        btn.disabled = true;
+                        aiApi('POST', '/emby/AiSubtitle/Cancel', { JobId: jobId }).then(function () {
+                            loadJobs();
+                        }).catch(function () {
+                            btn.disabled = false;
+                        });
+                    });
+                });
+            }
+
+            function loadJobs() {
+                return aiApi('GET', '/emby/AiSubtitle/Jobs').then(function (data) {
+                    if (!data || !data.Success) {
+                        document.getElementById('jobsContainer').innerHTML = '<div class="fieldDescription">读取任务失败: ' + esc((data && data.Error) || '') + '</div>';
+                        return;
+                    }
+                    renderJobs(data);
+                    var hasActive = (data.Jobs || []).some(function (j) {
+                        return j.Status === 'queued' || j.Status === 'running';
+                    });
+                    if (hasActive) startPolling();
+                    else stopPolling();
+                }).catch(function (err) {
+                    document.getElementById('jobsContainer').innerHTML = '<div class="fieldDescription">读取任务失败: ' + esc(err && err.message ? err.message : err) + '</div>';
+                });
+            }
+
+            function startPolling() {
+                if (pollTimer) return;
+                pollTimer = setInterval(function () {
+                    if (!document.body.contains(pageEl)) {
+                        stopPolling();
+                        return;
+                    }
+                    loadJobs();
+                }, 2000);
+            }
+
+            function stopPolling() {
+                if (pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+            }
+
+            $('.AiSubtitleTranslatePage').on('pageshow', function () {
+                setListStatus('', false);
+                document.getElementById('itemsContainer').innerHTML = '';
+                ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
+                    var input = document.getElementById('txtTargetLanguage');
+                    if (!input.value) input.value = config.TargetLanguage || 'zh-CN';
+                    loadItems();
+                    loadJobs();
+                }).catch(function () {
+                    var input = document.getElementById('txtTargetLanguage');
+                    if (!input.value) input.value = 'zh-CN';
+                    loadItems();
+                    loadJobs();
+                });
+            });
+
+            $('.AiSubtitleTranslatePage').on('pagehide', stopPolling);
+
+            document.getElementById('btnSearch').addEventListener('click', loadItems);
+            document.getElementById('btnRefreshJobs').addEventListener('click', loadJobs);
+            document.getElementById('txtSearch').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.keyCode === 13) loadItems();
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

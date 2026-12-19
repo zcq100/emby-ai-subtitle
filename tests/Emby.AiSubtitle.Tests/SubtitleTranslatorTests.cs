@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Emby.AiSubtitle.Subtitles;
+using Newtonsoft.Json.Linq;
+using Xunit;
+
+namespace Emby.AiSubtitle.Tests
+{
+    public class SubtitleTranslatorTests
+    {
+        private sealed class FakeHandler : HttpMessageHandler
+        {
+            private readonly Func<HttpRequestMessage, string, int, HttpResponseMessage> _responder;
+            private int _count;
+
+            public FakeHandler(Func<HttpRequestMessage, string, int, HttpResponseMessage> responder)
+            {
+                _responder = responder;
+            }
+
+            public List<string> RequestBodies { get; } = new List<string>();
+            public List<HttpRequestMessage> Requests { get; } = new List<HttpRequestMessage>();
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var body = request.Content != null ? await request.Content.ReadAsStringAsync().ConfigureAwait(false) : null;
+                RequestBodies.Add(body);
+                Requests.Add(request);
+                var index = _count++;
+                return _responder(request, body, index);
+            }
+        }
+
+        private static HttpResponseMessage JsonResponse(string json, HttpStatusCode status = HttpStatusCode.OK)
+        {
+            return new HttpResponseMessage(status)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        }
+
+        private static string ChatResponse(string content)
+        {
+            var root = new JObject
+            {
+                ["choices"] = new JArray
+                {
+                    new JObject { ["message"] = new JObject { ["role"] = "assistant", ["content"] = content } }
+                }
+            };
+            return root.ToString();
+        }
+
+        [Fact]
+        public void BuildChatCompletionsUrl_HandlesBaseAndFullUrl()
+        {
+            Assert.Equal("https://api.openai.com/v1/chat/completions", SubtitleTranslator.BuildChatCompletionsUrl("https://api.openai.com/v1"));
+            Assert.Equal("https://api.openai.com/v1/chat/completions", SubtitleTranslator.BuildChatCompletionsUrl("https://api.openai.com/v1/"));
+            Assert.Equal("http://local:11434/v1/chat/completions", SubtitleTranslator.BuildChatCompletionsUrl("http://local:11434/v1/chat/completions"));
+            Assert.Equal("https://example.com/v1/chat/completions", SubtitleTranslator.BuildChatCompletionsUrl("example.com/v1"));
+        }
+
+        [Fact]
+        public void ParseTranslationResponse_HandlesFencesAndFallback()
+        {
+            var json = "```json\n[{\"id\":1,\"text\":\"你好\"},{\"id\":2,\"text\":\"世界\"}]\n```";
+            var parsed = SubtitleTranslator.ParseTranslationResponse(json);
+            Assert.Equal("你好", parsed[1]);
+            Assert.Equal("世界", parsed[2]);
+
+            var fallback = "1|||第一行\n2|||第二行";
+            var parsed2 = SubtitleTranslator.ParseTranslationResponse(fallback);
+            Assert.Equal("第一行", parsed2[1]);
+            Assert.Equal("第二行", parsed2[2]);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_SendsAuthAndParsesResponse()
+        {
+            HttpRequestMessage capturedRequest = null;
+            string capturedBody = null;
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                capturedRequest = req;
+                capturedBody = body;
+                var userMsg = JObject.Parse(body)["messages"][1]["content"].ToString();
+                var input = JArray.Parse(userMsg);
+                var output = new JArray();
+                foreach (var item in input)
+                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "译:" + item["text"] });
+                return JsonResponse(ChatResponse(output.ToString()));
+            });
+
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument
+            {
+                Cues =
+                {
+                    new SubtitleCue { Id = 1, Timing = "00:00:01,000 --> 00:00:02,000", Text = "Hello" },
+                    new SubtitleCue { Id = 2, Timing = "00:00:02,000 --> 00:00:03,000", Text = "♪ ♪" },
+                    new SubtitleCue { Id = 3, Timing = "00:00:03,000 --> 00:00:04,000", Text = "World" }
+                }
+            };
+            var options = new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                ApiKey = "sk-test",
+                Model = "test-model",
+                TargetLanguage = "zh-CN",
+                BatchSize = 10
+            };
+
+            int lastDone = 0, lastTotal = 0;
+            await translator.TranslateDocumentAsync(doc, options, (done, total) => { lastDone = done; lastTotal = total; }, CancellationToken.None);
+
+            Assert.Equal("译:Hello", doc.Cues[0].Text);
+            Assert.Equal("♪ ♪", doc.Cues[1].Text);
+            Assert.Equal("译:World", doc.Cues[2].Text);
+            Assert.Equal(3, lastDone);
+            Assert.Equal(3, lastTotal);
+            Assert.Equal("https://api.example.com/v1/chat/completions", capturedRequest.RequestUri.ToString());
+            Assert.Equal("Bearer", capturedRequest.Headers.Authorization.Scheme);
+            Assert.Equal("sk-test", capturedRequest.Headers.Authorization.Parameter);
+            Assert.Contains("\"model\":\"test-model\"", capturedBody);
+            Assert.Contains("Simplified Chinese", capturedBody);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_BatchesBySize()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                var input = JArray.Parse(JObject.Parse(body)["messages"][1]["content"].ToString());
+                var output = new JArray();
+                foreach (var item in input)
+                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "T" + item["text"] });
+                return JsonResponse(ChatResponse(output.ToString()));
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument();
+            for (var i = 1; i <= 5; i++)
+                doc.Cues.Add(new SubtitleCue { Id = i, Timing = "00:00:01,000 --> 00:00:02,000", Text = "line" + i });
+
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "en",
+                BatchSize = 2
+            }, null, CancellationToken.None);
+
+            Assert.Equal(3, handler.Requests.Count);
+            Assert.Equal("Tline1", doc.Cues[0].Text);
+            Assert.Equal("Tline5", doc.Cues[4].Text);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_RetriesMissingIds()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                var input = JArray.Parse(JObject.Parse(body)["messages"][1]["content"].ToString());
+                var output = new JArray();
+                foreach (var item in input)
+                {
+                    if (index == 0 && item["id"].Value<int>() == 2) continue; // 第一次故意漏掉 id 2
+                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "T" + item["id"] });
+                }
+                return JsonResponse(ChatResponse(output.ToString()));
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument
+            {
+                Cues =
+                {
+                    new SubtitleCue { Id = 1, Timing = "00:00:01,000 --> 00:00:02,000", Text = "a" },
+                    new SubtitleCue { Id = 2, Timing = "00:00:02,000 --> 00:00:03,000", Text = "b" }
+                }
+            };
+
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN",
+                BatchSize = 10
+            }, null, CancellationToken.None);
+
+            Assert.Equal(2, handler.Requests.Count);
+            Assert.Equal("T1", doc.Cues[0].Text);
+            Assert.Equal("T2", doc.Cues[1].Text);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_NonRetryableHttpErrorThrows()
+        {
+            var handler = new FakeHandler((req, body, index) => JsonResponse("{\"error\":{\"message\":\"invalid api key\"}}", HttpStatusCode.Unauthorized));
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument
+            {
+                Cues = { new SubtitleCue { Id = 1, Timing = "00:00:01,000 --> 00:00:02,000", Text = "hello" } }
+            };
+
+            var ex = await Assert.ThrowsAsync<TranslationException>(() => translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN"
+            }, null, CancellationToken.None));
+
+            Assert.Contains("401", ex.Message);
+            Assert.Single(handler.Requests);
+        }
+    }
+}

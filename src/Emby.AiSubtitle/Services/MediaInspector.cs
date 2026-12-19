@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Emby.AiSubtitle.Subtitles;
+using MediaBrowser.Common;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Globalization;
+using MediaBrowser.Model.Logging;
+using MediaBrowser.Model.Querying;
+
+namespace Emby.AiSubtitle.Services
+{
+    public class SubtitleStreamInfo
+    {
+        public int Index { get; set; }
+        public string Language { get; set; }
+        public string DisplayLanguage { get; set; }
+        public string Codec { get; set; }
+        public string Title { get; set; }
+        public bool IsExternal { get; set; }
+        public bool IsText { get; set; }
+        public bool MatchesTarget { get; set; }
+    }
+
+    public class MediaItemInfo
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string SeriesName { get; set; }
+        public int? SeasonNumber { get; set; }
+        public int? EpisodeNumber { get; set; }
+        public string ItemType { get; set; }
+        public string Path { get; set; }
+        public int? ProductionYear { get; set; }
+        public bool HasTargetSubtitle { get; set; }
+        public bool HasAiSubtitle { get; set; }
+        public string AiSubtitlePath { get; set; }
+        public bool CanTranslate { get; set; }
+        public List<SubtitleStreamInfo> Subtitles { get; set; } = new List<SubtitleStreamInfo>();
+    }
+
+    public class ItemsPageResult
+    {
+        public List<MediaItemInfo> Items { get; set; } = new List<MediaItemInfo>();
+        public int TotalCount { get; set; }
+        public bool Exhausted { get; set; }
+    }
+
+    public class MediaInspector
+    {
+        private const int QueryChunkSize = 200;
+
+        private readonly IApplicationHost _host;
+        private readonly ILogger _logger;
+
+        public MediaInspector(IApplicationHost host, ILogger logger)
+        {
+            _host = host;
+            _logger = logger;
+        }
+
+        public ItemsPageResult Query(string targetLanguage, string search, bool onlyMissing, int startIndex, int limit)
+        {
+            if (startIndex < 0) startIndex = 0;
+            if (limit <= 0 || limit > 200) limit = 50;
+
+            var libraryManager = _host.Resolve<ILibraryManager>();
+            var loc = _host.TryResolve<ILocalizationManager>();
+
+            var result = new ItemsPageResult();
+            var matchedCount = 0;
+            var offset = 0;
+
+            while (true)
+            {
+                var query = new InternalItemsQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = new[] { "Movie", "Episode" },
+                    IsVirtualItem = false,
+                    IsFolder = false,
+                    StartIndex = offset,
+                    Limit = QueryChunkSize,
+                    OrderBy = new[] { ("SortName", SortOrder.Ascending) }
+                };
+                if (!string.IsNullOrWhiteSpace(search))
+                    query.SearchTerm = search.Trim();
+
+                QueryResult<BaseItem> page;
+                try
+                {
+                    page = libraryManager.QueryItems(query);
+                }
+                catch (Exception ex)
+                {
+                    _logger.ErrorException("AI Subtitle: 查询媒体库失败", ex);
+                    throw new TranslationException("查询媒体库失败: " + ex.Message, false, ex);
+                }
+
+                if (page?.Items == null || page.Items.Length == 0)
+                {
+                    result.Exhausted = true;
+                    break;
+                }
+
+                foreach (var item in page.Items)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Path))
+                        continue;
+
+                    MediaItemInfo info;
+                    try
+                    {
+                        info = Inspect(item, targetLanguage, loc);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warn("AI Subtitle: 检查条目 {0} 失败: {1}", item.Name, ex.Message);
+                        continue;
+                    }
+
+                    if (onlyMissing && (info.HasTargetSubtitle || info.HasAiSubtitle))
+                        continue;
+
+                    if (matchedCount >= startIndex && result.Items.Count < limit)
+                        result.Items.Add(info);
+
+                    matchedCount++;
+                }
+
+                offset += page.Items.Length;
+                if (result.Items.Count >= limit && matchedCount >= startIndex + limit)
+                {
+                    result.Exhausted = offset >= page.TotalRecordCount;
+                    break;
+                }
+
+                if (offset >= page.TotalRecordCount || page.Items.Length < QueryChunkSize)
+                {
+                    result.Exhausted = true;
+                    break;
+                }
+            }
+
+            result.TotalCount = matchedCount;
+            return result;
+        }
+
+        public MediaItemInfo Inspect(BaseItem item, string targetLanguage, ILocalizationManager loc)
+        {
+            var info = new MediaItemInfo
+            {
+                Id = item.Id.ToString(),
+                Name = item.Name,
+                Path = item.Path,
+                ProductionYear = item.ProductionYear,
+                ItemType = item is MediaBrowser.Controller.Entities.TV.Episode ? "Episode" : "Movie"
+            };
+
+            var episode = item as MediaBrowser.Controller.Entities.TV.Episode;
+            if (episode != null)
+            {
+                info.SeriesName = episode.SeriesName;
+                info.SeasonNumber = episode.ParentIndexNumber;
+                info.EpisodeNumber = episode.IndexNumber;
+            }
+
+            try
+            {
+                info.AiSubtitlePath = SubtitleExtractor.BuildOutputPath(item.Path, targetLanguage, loc);
+                info.HasAiSubtitle = File.Exists(info.AiSubtitlePath);
+            }
+            catch
+            {
+                info.AiSubtitlePath = null;
+                info.HasAiSubtitle = false;
+            }
+
+            var sources = GetMediaSources(item);
+            var source = sources.FirstOrDefault();
+            if (source?.MediaStreams == null)
+                return info;
+
+            foreach (var stream in source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle))
+            {
+                var streamInfo = new SubtitleStreamInfo
+                {
+                    Index = stream.Index,
+                    Language = stream.Language,
+                    DisplayLanguage = string.IsNullOrWhiteSpace(stream.DisplayLanguage)
+                        ? stream.Language
+                        : stream.DisplayLanguage,
+                    Codec = stream.Codec,
+                    Title = stream.Title,
+                    IsExternal = stream.IsExternal,
+                    IsText = SubtitleExtractor.IsTextStream(stream),
+                    MatchesTarget = LanguageHelper.Matches(stream.Language, targetLanguage, loc)
+                };
+                info.Subtitles.Add(streamInfo);
+            }
+
+            info.HasTargetSubtitle = info.Subtitles.Any(s => s.MatchesTarget);
+            info.CanTranslate = info.Subtitles.Any(s => s.IsText);
+            return info;
+        }
+
+        private List<MediaBrowser.Model.Dto.MediaSourceInfo> GetMediaSources(BaseItem item)
+        {
+            try
+            {
+                var sources = item.GetMediaSources(false, false, null);
+                if (sources != null)
+                    return sources.ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("AI Subtitle: GetMediaSources 失败: " + ex.Message);
+            }
+
+            try
+            {
+                var manager = _host.TryResolve<IMediaSourceManager>();
+                if (manager != null)
+                    return manager.GetStaticMediaSources(item, false, null, null)?.ToList() ?? new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("AI Subtitle: MediaSourceManager 失败: " + ex.Message);
+            }
+
+            return new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
+        }
+    }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.2] - 2026-12-20
+
+### 修复
+- 将 Microsoft.Data.Sqlite 和 SQLitePCLRaw 托管依赖合并进主插件 DLL，兼容 Emby 4.10 插件加载器
+- 插件包仅保留主 DLL 和 SQLite 原生库，避免 Emby 扫描插件类型时找不到依赖程序集
+- 自更新时继续同步处理 SQLite 相关文件
+
+
 ## [2.0.1] - 2026-12-20
 
 ### 优化

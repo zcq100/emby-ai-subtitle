@@ -25,6 +25,8 @@
     <PackageReference Include="MediaBrowser.Server.Core" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="MediaBrowser.Common" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.5" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.6" />
     <!-- 运行时有 System.Text.Json，不随插件发布 -->
     <PackageReference Update="System.Text.Json" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Update="System.Text.Encodings.Web" ExcludeAssets="runtime" PrivateAssets="all" />
@@ -65,6 +67,11 @@
       <_Deps Include="$(OutDir)*.dll" Exclude="$(OutDir)Emby.*.dll;$(OutDir)MediaBrowser.*.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_Deps)" DestinationFolder="$(_StageDir)" />
+    <ItemGroup>
+      <_SqliteNative Include="$(NuGetPackageRoot)sqlitepclraw.lib.e_sqlite3/2.1.6/runtimes/linux-x64/native/libe_sqlite3.so" />
+      <_SqliteNative Include="$(NuGetPackageRoot)sqlitepclraw.lib.e_sqlite3/2.1.6/runtimes/win-x64/native/e_sqlite3.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SqliteNative)" DestinationFolder="$(_StageDir)" />
     <ZipDirectory SourceDirectory="$(_StageDir)" DestinationFile="$(_ZipFile)" Overwrite="true" />
     <Message Importance="high" Text="Plugin package: $(_ZipFile)" />
   </Target>

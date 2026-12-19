@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Emby.AiSubtitle.Tests
 {
-    public class JobPersistenceTests
+    public partial class JobPersistenceTests
     {
         [Fact]
         public void TranslationJob_SerializesAndDeserializesWithLogAndTokens()
@@ -71,6 +71,31 @@ namespace Emby.AiSubtitle.Tests
                 Assert.False(TranslationManager.CanDeleteOutput(path, null));
             }
             finally { System.IO.File.Delete(path); }
+        }
+    }
+}
+
+namespace Emby.AiSubtitle.Tests
+{
+    public partial class JobPersistenceTests
+    {
+        [Fact]
+        public void TranslationManager_MigratesLegacyJsonToSqlite()
+        {
+            var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aisubtitle-test-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            var dbPath = System.IO.Path.Combine(directory, "jobs.db");
+            var legacyPath = System.IO.Path.Combine(directory, "jobs.json");
+            try
+            {
+                var job = new TranslationJob { Id = "legacy-1", ItemName = "旧任务", Status = "completed", CreatedAt = DateTime.UtcNow };
+                System.IO.File.WriteAllText(legacyPath, JsonSerializer.Serialize(new List<TranslationJob> { job }));
+                var manager = new TranslationManager(null, () => new Emby.AiSubtitle.Configuration.PluginConfiguration(), null, dbPath);
+                Assert.NotNull(manager.GetJob("legacy-1"));
+                var reloaded = new TranslationManager(null, () => new Emby.AiSubtitle.Configuration.PluginConfiguration(), null, dbPath);
+                Assert.NotNull(reloaded.GetJob("legacy-1"));
+            }
+            finally { if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true); }
         }
     }
 }

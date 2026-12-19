@@ -45,7 +45,7 @@ namespace Emby.AiSubtitle
             Instance = this;
             Host = applicationHost;
             _logger = logManager != null ? logManager.GetLogger("AiSubtitle") : null;
-            var jobsStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.jobs.json");
+            var jobsStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.jobs.db");
             Jobs = new TranslationManager(applicationHost, () => Configuration, _logger, jobsStoragePath);
             var ignoreStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.ignored.json");
             IgnoreList = new IgnoreList(ignoreStoragePath, _logger);

@@ -130,10 +130,17 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
+        public void BuildOutputPath_UsesProviderAndLanguage()
+        {
+            var path = SubtitleExtractor.BuildOutputPath("/media/Movie.mkv", "zh-CN", null, "deepseek-chat");
+            Assert.Equal("/media/Movie.deepseek.zh-CN.srt", path);
+        }
+
+        [Fact]
         public void BuildOutputPath_UsesAiMarkerAndLanguage()
         {
             var path = SubtitleExtractor.BuildOutputPath("/media/Movie (2020)/Movie.mkv", "zh-CN");
-            Assert.Equal("/media/Movie (2020)/Movie.ai.zh-CN.srt", path);
+            Assert.Equal("/media/Movie (2020)/Movie.translated.zh-CN.srt", path);
         }
     }
 

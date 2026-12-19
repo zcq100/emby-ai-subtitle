@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using System.Threading;
 using System.Threading.Tasks;
 using Emby.AiSubtitle.Configuration;
@@ -133,83 +134,39 @@ namespace Emby.AiSubtitle.Services
 
         private void LoadStoredJobs()
         {
-            if (string.IsNullOrEmpty(_storagePath) || !File.Exists(_storagePath))
-                return;
-
+            if (string.IsNullOrEmpty(_storagePath)) return;
             try
             {
-                var json = File.ReadAllText(_storagePath, Encoding.UTF8);
-                var list = JsonSerializer.Deserialize<List<TranslationJob>>(json, JobJsonOptions);
-                if (list == null)
-                    return;
-
-                var changed = false;
-                foreach (var job in list)
+                var legacyPath = Path.ChangeExtension(_storagePath, ".json");
+                if (!File.Exists(_storagePath) && File.Exists(legacyPath))
                 {
-                    if (job == null || string.IsNullOrEmpty(job.Id))
-                        continue;
-                    if (job.Status == "queued" || job.Status == "running")
-                    {
-                        job.Status = "failed";
-                        job.Error = "服务重启，任务已中断";
-                        job.CompletedAt = DateTime.UtcNow;
-                        job.AddLog("服务重启，任务已中断");
-                        changed = true;
-                    }
-                    _jobs[job.Id] = job;
+                    var legacy = JsonSerializer.Deserialize<List<TranslationJob>>(File.ReadAllText(legacyPath, Encoding.UTF8), JobJsonOptions);
+                    if (legacy != null) foreach (var item in legacy) if (item != null && !string.IsNullOrEmpty(item.Id)) _jobs[item.Id] = item;
+                    if (_jobs.Count > 0) SaveJobs();
                 }
-
-                _logger?.Info("AI Subtitle: 已加载 {0} 条历史任务记录", _jobs.Count);
-                if (changed)
-                    SaveJobs();
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warn("AI Subtitle: 读取历史任务记录失败: " + ex.Message);
-            }
+                using (var db = OpenDatabase()) using (var cmd = db.CreateCommand()) { cmd.CommandText = "SELECT Payload FROM Jobs ORDER BY CreatedAt DESC LIMIT $limit"; cmd.Parameters.AddWithValue("$limit", GetMaxStoredJobs()); using (var r = cmd.ExecuteReader()) while (r.Read()) { var job = JsonSerializer.Deserialize<TranslationJob>(r.GetString(0), JobJsonOptions); if (job == null || string.IsNullOrEmpty(job.Id)) continue; if (job.Status == "queued" || job.Status == "running") { job.Status = "failed"; job.Error = "服务重启，任务已中断"; job.CompletedAt = DateTime.UtcNow; } _jobs[job.Id] = job; } } _logger?.Info("AI Subtitle: 已加载 {0} 条历史任务记录", _jobs.Count); } catch (Exception ex) { _logger?.Warn("AI Subtitle: 读取 SQLite 任务记录失败: " + ex.Message); }
+        }
+        private SqliteConnection OpenDatabase()
+        {
+            var dir = Path.GetDirectoryName(_storagePath); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); var db = new SqliteConnection("Data Source=" + _storagePath); db.Open(); using (var c = db.CreateCommand()) { c.CommandText = "CREATE TABLE IF NOT EXISTS Jobs (Id TEXT PRIMARY KEY, CreatedAt TEXT NOT NULL, Payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS IX_Jobs_CreatedAt ON Jobs(CreatedAt DESC);"; c.ExecuteNonQuery(); } return db;
         }
 
         private void SaveJobs()
         {
-            if (string.IsNullOrEmpty(_storagePath))
-                return;
-
+            if (string.IsNullOrEmpty(_storagePath)) return;
             lock (_persistLock)
             {
                 try
                 {
-                    var directory = Path.GetDirectoryName(_storagePath);
-                    if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                        Directory.CreateDirectory(directory);
-
-                    var snapshot = _jobs.Values
-                        .OrderByDescending(j => j.CreatedAt)
-                        .Take(GetMaxStoredJobs())
-                        .ToList();
-                    var json = JsonSerializer.Serialize(snapshot, JobJsonOptions);
-                    var tempPath = _storagePath + ".tmp";
-                    File.WriteAllText(tempPath, json, new UTF8Encoding(false));
-                    if (File.Exists(_storagePath))
+                    using (var db = OpenDatabase()) using (var tx = db.BeginTransaction())
                     {
-                        try
-                        {
-                            File.Replace(tempPath, _storagePath, null);
-                        }
-                        catch (PlatformNotSupportedException)
-                        {
-                            File.Delete(_storagePath);
-                            File.Move(tempPath, _storagePath);
-                        }
-                    }
-                    else
-                    {
-                        File.Move(tempPath, _storagePath);
+                        using (var clear = db.CreateCommand()) { clear.Transaction = tx; clear.CommandText = "DELETE FROM Jobs"; clear.ExecuteNonQuery(); }
+                        foreach (var job in _jobs.Values.OrderByDescending(j => j.CreatedAt).Take(GetMaxStoredJobs()))
+                        using (var cmd = db.CreateCommand()) { cmd.Transaction = tx; cmd.CommandText = "INSERT INTO Jobs (Id, CreatedAt, Payload) VALUES ($id, $created, $payload)"; cmd.Parameters.AddWithValue("$id", job.Id); cmd.Parameters.AddWithValue("$created", job.CreatedAt.ToString("O")); cmd.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(job, JobJsonOptions)); cmd.ExecuteNonQuery(); }
+                        tx.Commit();
                     }
                 }
-                catch (Exception ex)
-                {
-                    _logger?.Warn("AI Subtitle: 保存历史任务记录失败: " + ex.Message);
-                }
+                catch (Exception ex) { _logger?.Warn("AI Subtitle: 保存 SQLite 任务记录失败: " + ex.Message); }
             }
         }
 
@@ -475,7 +432,7 @@ namespace Emby.AiSubtitle.Services
                     }).ConfigureAwait(false);
 
                 var srt = SubtitleParser.ToSrt(document);
-                var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc);
+                var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc, job.ServiceModel);
                 var directory = Path.GetDirectoryName(outputPath);
                 if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
                     Directory.CreateDirectory(directory);

@@ -222,7 +222,7 @@ namespace Emby.AiSubtitle.Subtitles
             }
         }
 
-        public static string BuildOutputPath(string videoPath, string targetLanguage, ILocalizationManager loc = null)
+        public static string BuildOutputPath(string videoPath, string targetLanguage, ILocalizationManager loc = null, string model = null)
         {
             if (string.IsNullOrWhiteSpace(videoPath))
                 throw new TranslationException("媒体文件路径为空，无法写入字幕。");
@@ -232,7 +232,14 @@ namespace Emby.AiSubtitle.Subtitles
             var token = LanguageHelper.GetFileLanguageToken(targetLanguage, loc);
             // 使用 .ai.<language>.srt 命名：既保证 Emby 能解析出语言（倒数第二个字段为语言），
             // 也避免覆盖用户已有的原始字幕。
-            var fileName = baseName + ".ai." + token + ".srt";
+            var provider = string.IsNullOrWhiteSpace(model) ? "translated" : model.Trim();
+            var slash = provider.LastIndexOf('/');
+            if (slash >= 0) provider = provider.Substring(slash + 1);
+            var dash = provider.IndexOf('-');
+            if (dash > 0) provider = provider.Substring(0, dash);
+            var safeProvider = new string(provider.Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '.').ToArray());
+            if (string.IsNullOrWhiteSpace(safeProvider)) safeProvider = "translated";
+            var fileName = baseName + "." + safeProvider + "." + token + ".srt";
             return Path.Combine(directory, fileName);
         }
     }

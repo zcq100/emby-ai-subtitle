@@ -40,6 +40,8 @@ namespace Emby.AiSubtitle.Services
     [Route("/emby/AiSubtitle/Jobs", "GET")]
     public class GetJobsRequest : IReturn<JobsResponse>
     {
+        public int? StartIndex { get; set; }
+        public int? Limit { get; set; }
     }
 
     public class JobsResponse
@@ -47,6 +49,10 @@ namespace Emby.AiSubtitle.Services
         public bool Success { get; set; }
         public string Error { get; set; }
         public List<TranslationJob> Jobs { get; set; } = new List<TranslationJob>();
+        public int TotalCount { get; set; }
+        public int ActiveCount { get; set; }
+        public int StartIndex { get; set; }
+        public int Limit { get; set; }
     }
 
     [Route("/emby/AiSubtitle/Cancel", "POST")]

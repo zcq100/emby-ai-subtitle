@@ -94,10 +94,20 @@ namespace Emby.AiSubtitle.Services
             if (authError != null)
                 return new JobsResponse { Success = false, Error = authError };
 
+            var all = Plugin.Instance.Jobs.GetJobs();
+            var startIndex = Math.Max(0, request.StartIndex ?? 0);
+            var limit = request.Limit ?? 20;
+            if (limit <= 0) limit = 20;
+            if (limit > 100) limit = 100;
+
             return new JobsResponse
             {
                 Success = true,
-                Jobs = Plugin.Instance.Jobs.GetJobs().ToList()
+                Jobs = all.Skip(startIndex).Take(limit).ToList(),
+                TotalCount = all.Count,
+                ActiveCount = all.Count(j => j.Status == "queued" || j.Status == "running"),
+                StartIndex = startIndex,
+                Limit = limit
             };
         }
 

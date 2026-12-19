@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Emby.AiSubtitle.Configuration;
@@ -52,6 +54,15 @@ namespace Emby.AiSubtitle.Services
                     return _log.ToList();
                 }
             }
+            set
+            {
+                lock (_log)
+                {
+                    _log.Clear();
+                    if (value != null)
+                        _log.AddRange(value);
+                }
+            }
         }
 
         internal void AddLog(string message)
@@ -72,20 +83,100 @@ namespace Emby.AiSubtitle.Services
 
     public class TranslationManager
     {
-        private const int MaxStoredJobs = 100;
+        private const int MaxStoredJobs = 500;
+
+        private static readonly JsonSerializerOptions JobJsonOptions = new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            WriteIndented = false
+        };
 
         private readonly IApplicationHost _host;
         private readonly Func<PluginConfiguration> _configProvider;
         private readonly ILogger _logger;
+        private readonly string _storagePath;
+        private readonly object _persistLock = new object();
+        private DateTime _lastProgressSave = DateTime.MinValue;
 
         private readonly ConcurrentDictionary<string, TranslationJob> _jobs = new ConcurrentDictionary<string, TranslationJob>();
         private readonly ConcurrentDictionary<string, CancellationTokenSource> _cts = new ConcurrentDictionary<string, CancellationTokenSource>();
 
-        public TranslationManager(IApplicationHost host, Func<PluginConfiguration> configProvider, ILogger logger)
+        public TranslationManager(IApplicationHost host, Func<PluginConfiguration> configProvider, ILogger logger, string storagePath = null)
         {
             _host = host;
             _configProvider = configProvider;
             _logger = logger;
+            _storagePath = storagePath;
+            LoadStoredJobs();
+        }
+
+        private void LoadStoredJobs()
+        {
+            if (string.IsNullOrEmpty(_storagePath) || !File.Exists(_storagePath))
+                return;
+
+            try
+            {
+                var json = File.ReadAllText(_storagePath, Encoding.UTF8);
+                var list = JsonSerializer.Deserialize<List<TranslationJob>>(json, JobJsonOptions);
+                if (list == null)
+                    return;
+
+                var changed = false;
+                foreach (var job in list)
+                {
+                    if (job == null || string.IsNullOrEmpty(job.Id))
+                        continue;
+                    if (job.Status == "queued" || job.Status == "running")
+                    {
+                        job.Status = "failed";
+                        job.Error = "服务重启，任务已中断";
+                        job.CompletedAt = DateTime.UtcNow;
+                        job.AddLog("服务重启，任务已中断");
+                        changed = true;
+                    }
+                    _jobs[job.Id] = job;
+                }
+
+                _logger?.Info("AI Subtitle: 已加载 {0} 条历史任务记录", _jobs.Count);
+                if (changed)
+                    SaveJobs();
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn("AI Subtitle: 读取历史任务记录失败: " + ex.Message);
+            }
+        }
+
+        private void SaveJobs()
+        {
+            if (string.IsNullOrEmpty(_storagePath))
+                return;
+
+            lock (_persistLock)
+            {
+                try
+                {
+                    var directory = Path.GetDirectoryName(_storagePath);
+                    if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                        Directory.CreateDirectory(directory);
+
+                    var snapshot = _jobs.Values
+                        .OrderByDescending(j => j.CreatedAt)
+                        .Take(MaxStoredJobs)
+                        .ToList();
+                    var json = JsonSerializer.Serialize(snapshot, JobJsonOptions);
+                    var tempPath = _storagePath + ".tmp";
+                    File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+                    if (File.Exists(_storagePath))
+                        File.Delete(_storagePath);
+                    File.Move(tempPath, _storagePath);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.Warn("AI Subtitle: 保存历史任务记录失败: " + ex.Message);
+                }
+            }
         }
 
         public IReadOnlyList<TranslationJob> GetJobs()
@@ -145,6 +236,7 @@ namespace Emby.AiSubtitle.Services
 
             _jobs[job.Id] = job;
             TrimOldJobs();
+            SaveJobs();
 
             var cts = new CancellationTokenSource();
             _cts[job.Id] = cts;
@@ -188,6 +280,7 @@ namespace Emby.AiSubtitle.Services
             job.Status = "running";
             job.StartedAt = DateTime.UtcNow;
             job.AddLog("任务开始");
+            SaveJobs();
             try
             {
                 var itemGuid = Guid.Parse(job.ItemId);
@@ -247,6 +340,11 @@ namespace Emby.AiSubtitle.Services
                     {
                         job.TranslatedCues = done;
                         job.TotalCues = total;
+                        if ((DateTime.UtcNow - _lastProgressSave).TotalSeconds >= 3)
+                        {
+                            _lastProgressSave = DateTime.UtcNow;
+                            SaveJobs();
+                        }
                     },
                     ct,
                     message => job.AddLog(message),
@@ -273,6 +371,7 @@ namespace Emby.AiSubtitle.Services
                 job.Status = "completed";
                 job.CompletedAt = DateTime.UtcNow;
                 job.AddLog("任务完成");
+                SaveJobs();
                 _logger.Info("AI Subtitle: 翻译完成 [{0}] -> {1}", job.Id, outputPath);
             }
             catch (OperationCanceledException)
@@ -281,6 +380,7 @@ namespace Emby.AiSubtitle.Services
                 job.Error = "任务已取消";
                 job.CompletedAt = DateTime.UtcNow;
                 job.AddLog("任务已取消");
+                SaveJobs();
                 _logger.Info("AI Subtitle: 翻译任务已取消 [{0}]", job.Id);
             }
             catch (Exception ex)
@@ -290,6 +390,7 @@ namespace Emby.AiSubtitle.Services
                 job.CompletedAt = DateTime.UtcNow;
                 job.AddLog("任务失败：" + ex.Message);
                 job.AddLog(ex.ToString());
+                SaveJobs();
                 _logger.ErrorException("AI Subtitle: 翻译失败 [{0}]", ex, job.Id);
             }
             finally
@@ -336,6 +437,7 @@ namespace Emby.AiSubtitle.Services
 
             TranslationJob removed;
             _jobs.TryRemove(id, out removed);
+            SaveJobs();
             return new DeleteJobResponse { Success = true, SubtitleDeleted = deleted };
         }
 

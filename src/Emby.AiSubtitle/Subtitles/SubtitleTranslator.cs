@@ -19,6 +19,7 @@ namespace Emby.AiSubtitle.Subtitles
     /// </summary>
     public class SubtitleTranslator
     {
+        private const int MaxBatchConcurrency = 3;
         private static readonly HttpClient SharedClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         private static readonly Regex LetterRegex = new Regex(@"\p{L}", RegexOptions.Compiled);
         private static readonly Regex FencedBlockRegex = new Regex(@"```(?:json)?\s*(.*?)```", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -348,6 +349,7 @@ namespace Emby.AiSubtitle.Subtitles
             var usage = new TokenUsage();
             onProgress?.Invoke(0, total);
 
+            var batches = new List<List<SubtitleCue>>();
             var batch = new List<SubtitleCue>();
             var batchChars = 0;
 
@@ -357,7 +359,6 @@ namespace Emby.AiSubtitle.Subtitles
                 if (!IsTranslatable(cue.Text))
                 {
                     completed++;
-                    onProgress?.Invoke(completed, total);
                     continue;
                 }
 
@@ -365,9 +366,7 @@ namespace Emby.AiSubtitle.Subtitles
                 if (batch.Count > 0 &&
                     (batch.Count >= options.BatchSize || batchChars + textLen > options.MaxCharsPerRequest))
                 {
-                    await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log, usage, onUsage).ConfigureAwait(false);
-                    completed += batch.Count;
-                    onProgress?.Invoke(completed, total);
+                    batches.Add(batch);
                     batch = new List<SubtitleCue>();
                     batchChars = 0;
                 }
@@ -377,10 +376,56 @@ namespace Emby.AiSubtitle.Subtitles
             }
 
             if (batch.Count > 0)
+                batches.Add(batch);
+
+            onProgress?.Invoke(completed, total);
+            if (batches.Count == 0)
+                return;
+
+            using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            using (var semaphore = new SemaphoreSlim(MaxBatchConcurrency, MaxBatchConcurrency))
             {
-                await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log, usage, onUsage).ConfigureAwait(false);
-                completed += batch.Count;
-                onProgress?.Invoke(completed, total);
+                var tasks = new List<Task>(batches.Count);
+                foreach (var currentBatch in batches)
+                {
+                    var workBatch = currentBatch;
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        await semaphore.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+                        try
+                        {
+                            await TranslateBatchWithRetryAsync(workBatch, options, linkedCts.Token, log, usage, onUsage).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            try { linkedCts.Cancel(); } catch { }
+                            throw;
+                        }
+                        finally
+                        {
+                            semaphore.Release();
+                            var done = Interlocked.Add(ref completed, workBatch.Count);
+                            onProgress?.Invoke(done, total);
+                        }
+                    }, linkedCts.Token));
+                }
+
+                try
+                {
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                }
+                catch
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        throw new OperationCanceledException(cancellationToken);
+                    var exception = tasks
+                        .Where(t => t.IsFaulted && t.Exception != null)
+                        .SelectMany(t => t.Exception.Flatten().InnerExceptions)
+                        .FirstOrDefault(e => !(e is OperationCanceledException));
+                    if (exception != null)
+                        throw exception;
+                    throw;
+                }
             }
         }
 
@@ -482,15 +527,18 @@ namespace Emby.AiSubtitle.Subtitles
             var response = await SendChatAsync(options, messages, 0.2, 0, ct).ConfigureAwait(false);
             if (response.Usage != null)
             {
-                usage.PromptTokens += response.Usage.PromptTokens;
-                usage.CompletionTokens += response.Usage.CompletionTokens;
-                usage.TotalTokens += response.Usage.TotalTokens;
-                onUsage?.Invoke(new TokenUsage
+                lock (usage)
                 {
-                    PromptTokens = usage.PromptTokens,
-                    CompletionTokens = usage.CompletionTokens,
-                    TotalTokens = usage.TotalTokens
-                });
+                    usage.PromptTokens += response.Usage.PromptTokens;
+                    usage.CompletionTokens += response.Usage.CompletionTokens;
+                    usage.TotalTokens += response.Usage.TotalTokens;
+                    onUsage?.Invoke(new TokenUsage
+                    {
+                        PromptTokens = usage.PromptTokens,
+                        CompletionTokens = usage.CompletionTokens,
+                        TotalTokens = usage.TotalTokens
+                    });
+                }
             }
 
             var content = response.Content;

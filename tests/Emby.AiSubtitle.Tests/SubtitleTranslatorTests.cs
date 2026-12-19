@@ -38,6 +38,22 @@ namespace Emby.AiSubtitle.Tests
             }
         }
 
+        private sealed class AsyncHandler : HttpMessageHandler
+        {
+            private readonly Func<HttpRequestMessage, string, Task<HttpResponseMessage>> _responder;
+
+            public AsyncHandler(Func<HttpRequestMessage, string, Task<HttpResponseMessage>> responder)
+            {
+                _responder = responder;
+            }
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var body = request.Content != null ? await request.Content.ReadAsStringAsync().ConfigureAwait(false) : null;
+                return await _responder(request, body).ConfigureAwait(false);
+            }
+        }
+
         private static HttpResponseMessage JsonResponse(string json, HttpStatusCode status = HttpStatusCode.OK)
         {
             return new HttpResponseMessage(status)
@@ -350,6 +366,49 @@ namespace Emby.AiSubtitle.Tests
             Assert.Equal("T", doc.Cues[0].Text);
             Assert.Equal(2, handler.Requests.Count);
             Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1.5));
+        }
+
+        [Fact]
+        public async Task TranslateDocument_RunsUpToThreeBatchesConcurrently()
+        {
+            int current = 0, maxConcurrent = 0;
+            var handler = new AsyncHandler(async (req, body) =>
+            {
+                var now = Interlocked.Increment(ref current);
+                int prev;
+                do
+                {
+                    prev = maxConcurrent;
+                } while (now > prev && Interlocked.CompareExchange(ref maxConcurrent, now, prev) != prev);
+
+                await Task.Delay(120).ConfigureAwait(false);
+
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                var output = new JsonArray();
+                foreach (var item in input)
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["id"].GetValue<int>() });
+                Interlocked.Decrement(ref current);
+                return JsonResponse(ChatResponse(output.ToJsonString()));
+            });
+
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument();
+            for (var i = 1; i <= 6; i++)
+                doc.Cues.Add(new SubtitleCue { Id = i, Timing = "00:00:01,000 --> 00:00:02,000", Text = "line" + i });
+
+            var lastDone = 0;
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN",
+                BatchSize = 1
+            }, (done, total) => { lastDone = done; }, CancellationToken.None);
+
+            Assert.Equal(3, maxConcurrent);
+            Assert.Equal(6, lastDone);
+            Assert.Equal("T1", doc.Cues[0].Text);
+            Assert.Equal("T6", doc.Cues[5].Text);
         }
 
         [Fact]

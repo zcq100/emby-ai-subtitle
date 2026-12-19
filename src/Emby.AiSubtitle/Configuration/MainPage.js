@@ -198,6 +198,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             loadJobs(view);
         } else if (name === 'settings') {
             loadConfig(view);
+        } else if (name === 'about') {
+            loadAbout(view);
         }
     }
 
@@ -897,6 +899,84 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         loadComparePage(view, jobId, 0, true);
     }
 
+    var RELEASES_URL = 'https://github.com/zcq100/emby-ai-subtitle/releases';
+
+    function updateAboutIcon(view) {
+        var img = view.querySelector('#aboutIcon');
+        if (!img || img.getAttribute('data-loaded')) return;
+        try {
+            var url = ApiClient.getUrl('Plugins/' + pluginUniqueId + '/Thumb');
+            var token = ApiClient.accessToken ? ApiClient.accessToken() : '';
+            if (token) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(token);
+            img.onerror = function () { img.style.display = 'none'; };
+            img.src = url;
+            img.setAttribute('data-loaded', '1');
+        } catch (e) { }
+    }
+
+    function checkUpdate(view, silent) {
+        if (view._aiUpdateBusy) return Promise.resolve();
+        view._aiUpdateBusy = true;
+        var status = view.querySelector('#updateStatus');
+        if (!silent && status) {
+            status.textContent = '正在检查更新...';
+            status.className = 'ai-hint';
+        }
+        return aiApi('GET', 'AiSubtitle/CheckUpdate').then(function (res) {
+            view._aiUpdateBusy = false;
+            if (!res || !res.Success) {
+                if (!silent && status) {
+                    status.textContent = (res && res.Error) || '检查更新失败';
+                    status.className = 'ai-hint err';
+                }
+                return;
+            }
+            view._aiUpdateInfo = res;
+            var ver = view.querySelector('#aboutVersion');
+            if (ver) ver.textContent = res.CurrentVersion || '-';
+            var badge = view.querySelector('#tabAboutBadge');
+            if (badge) badge.hidden = !res.HasUpdate;
+            var result = view.querySelector('#updateResult');
+            var updateText = view.querySelector('#updateText');
+            var notes = view.querySelector('#updateNotes');
+            var download = view.querySelector('#btnDownloadUpdate');
+            if (res.HasUpdate) {
+                if (status) {
+                    status.textContent = '发现新版本 v' + res.LatestVersion;
+                    status.className = 'ai-hint';
+                }
+                if (updateText) updateText.textContent = '当前版本 v' + res.CurrentVersion + '，最新版本 v' + res.LatestVersion;
+                if (download) download.setAttribute('href', res.ReleaseUrl || RELEASES_URL);
+                if (notes) {
+                    if (res.ReleaseNotes) {
+                        notes.textContent = res.ReleaseNotes;
+                        notes.hidden = false;
+                    } else {
+                        notes.hidden = true;
+                    }
+                }
+                if (result) result.hidden = false;
+            } else {
+                if (status) {
+                    status.textContent = '已是最新版本（v' + (res.CurrentVersion || '-') + '）';
+                    status.className = 'ai-hint';
+                }
+                if (result) result.hidden = true;
+            }
+        }, function (err) {
+            view._aiUpdateBusy = false;
+            if (!silent && status) {
+                status.textContent = '检查更新失败：' + (err && err.message ? err.message : err);
+                status.className = 'ai-hint err';
+            }
+        });
+    }
+
+    function loadAbout(view) {
+        updateAboutIcon(view);
+        return checkUpdate(view, false);
+    }
+
     function View(view, params) {
         BaseView.apply(this, arguments);
 
@@ -1114,6 +1194,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 if (deleteModal && !deleteModal.hidden) deleteModal.hidden = true;
             }
         });
+        view.querySelector('#btnCheckUpdate').addEventListener('click', function () {
+            checkUpdate(view, false);
+        });
+
         view.querySelector('#btnTest').addEventListener('click', function () {
             setTestResult(view, true, '正在测试连接...');
             aiApi('POST', 'AiSubtitle/Test', {
@@ -1166,11 +1250,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
+            checkUpdate(view, true);
             return updateJobCount(view);
         }, function () {
             setSelectValue(view.querySelector('#selTargetLanguage'), 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
+            checkUpdate(view, true);
             return updateJobCount(view);
         });
     };

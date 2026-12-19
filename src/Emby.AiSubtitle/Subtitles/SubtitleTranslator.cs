@@ -432,15 +432,18 @@ namespace Emby.AiSubtitle.Subtitles
             var targetName = GetLanguagePromptName(options.TargetLanguage);
             var systemPrompt =
                 "You are a professional subtitle translator. Translate every subtitle line into " + targetName +
-                " (" + options.TargetLanguage + "). " +
-                "Keep meaning faithful, natural, and concise for on-screen reading. " +
+                " (" + options.TargetLanguage + "). Auto-detect the source language. " +
+                "Keep meaning faithful, tone natural and appropriate, and each line concise for on-screen reading. " +
+                "Translate each entry as a subtitle fragment: do not merge, split, reorder, omit, or complete incomplete sentences. " +
+                "If a line is already in the target language, keep it unchanged. " +
+                "Keep existing line breaks (use \\n inside JSON strings) and translate names and terms consistently. " +
                 "The input is a JSON array of objects: {\"id\": number, \"text\": string}. " +
                 "Return ONLY a valid JSON array of objects with the same \"id\" and the translated \"text\". " +
-                "Do not wrap the JSON in markdown code fences, do not add explanations, do not merge, split, or omit entries. " +
-                "Use \\n inside text for line breaks.";
+                "Escape quotes and backslashes properly so the JSON is valid. " +
+                "Do not wrap the JSON in markdown code fences, do not add explanations, notes, or quotation marks.";
 
             if (!string.IsNullOrWhiteSpace(options.ExtraPrompt))
-                systemPrompt += " Additional requirements: " + options.ExtraPrompt.Trim();
+                systemPrompt += " Additional translation requirements (follow strictly): " + options.ExtraPrompt.Trim();
 
             var inputArray = new JsonArray();
             foreach (var cue in cues)
@@ -478,6 +481,17 @@ namespace Emby.AiSubtitle.Subtitles
             {
                 log?.Invoke("模型返回内容无法解析，预览：" + Truncate(content, 300));
                 throw new TranslationException("AI 返回的内容无法解析为字幕翻译结果。");
+            }
+
+            // 兼容模型返回纯字符串数组的情况：按顺序映射回本批次的 id
+            if (parsed.Count == cues.Count &&
+                cues.All(c => !parsed.ContainsKey(c.Id)) &&
+                parsed.Keys.All(k => k >= 1 && k <= cues.Count))
+            {
+                var remapped = new Dictionary<int, string>();
+                for (var i = 0; i < cues.Count; i++)
+                    remapped[cues[i].Id] = parsed[i + 1];
+                parsed = remapped;
             }
 
             log?.Invoke("模型已返回 " + parsed.Count + " 条译文（输入 " + (response.Usage != null ? response.Usage.PromptTokens : 0) +

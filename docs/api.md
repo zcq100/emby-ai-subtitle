@@ -99,3 +99,9 @@
 ```
 
 更新持久化忽略清单，返回全部 `Keys`。
+
+## CheckUpdate
+
+`GET /emby/AiSubtitle/CheckUpdate`
+
+检查 GitHub Releases 最新版本，返回 `CurrentVersion`、`LatestVersion`、`HasUpdate`、`ReleaseUrl`、`ReleaseNotes`（当前版本到最新版本之间所有正式版本的变更说明）等字段。

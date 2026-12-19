@@ -250,18 +250,7 @@ namespace Emby.AiSubtitle.Services
             }
             catch (Exception ex)
             {
-                _logger.Warn("AI Subtitle: GetMediaSources 失败，尝试 MediaSourceManager: " + ex.Message);
-            }
-
-            try
-            {
-                var manager = _host.TryResolve<IMediaSourceManager>();
-                if (manager != null)
-                    return manager.GetStaticMediaSources(item, false, null, null)?.ToList() ?? new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
-            }
-            catch (Exception ex)
-            {
-                _logger.Warn("AI Subtitle: MediaSourceManager 获取媒体源失败: " + ex.Message);
+                _logger.Warn("AI Subtitle: GetMediaSources 失败: " + ex.Message);
             }
 
             return new List<MediaBrowser.Model.Dto.MediaSourceInfo>();

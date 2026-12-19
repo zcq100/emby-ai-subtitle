@@ -74,26 +74,17 @@ namespace Emby.AiSubtitle.Services
             var result = new ItemsPageResult();
             var matchedCount = 0;
             var offset = 0;
+            var variant = 0;
+            var skippedPath = 0;
+            var skippedType = 0;
+            var inspected = 0;
 
             while (true)
             {
-                var query = new InternalItemsQuery
-                {
-                    Recursive = true,
-                    IncludeItemTypes = new[] { "Movie", "Episode" },
-                    IsVirtualItem = false,
-                    IsFolder = false,
-                    StartIndex = offset,
-                    Limit = QueryChunkSize,
-                    OrderBy = new[] { ("SortName", SortOrder.Ascending) }
-                };
-                if (!string.IsNullOrWhiteSpace(search))
-                    query.SearchTerm = search.Trim();
-
                 QueryResult<BaseItem> page;
                 try
                 {
-                    page = libraryManager.QueryItems(query);
+                    page = QueryPage(libraryManager, variant, offset, search);
                 }
                 catch (Exception ex)
                 {
@@ -103,14 +94,34 @@ namespace Emby.AiSubtitle.Services
 
                 if (page?.Items == null || page.Items.Length == 0)
                 {
+                    if (offset == 0 && variant < 2)
+                    {
+                        variant++;
+                        continue;
+                    }
                     result.Exhausted = true;
                     break;
                 }
 
+                if (offset == 0)
+                {
+                    _logger.Debug("AI Subtitle: 查询媒体库 variant={0}, 本页 {1} 条, 总计 {2} 条", variant, page.Items.Length, page.TotalRecordCount);
+                }
+
                 foreach (var item in page.Items)
                 {
-                    if (string.IsNullOrWhiteSpace(item.Path))
+                    if (string.IsNullOrWhiteSpace(item.Path) || item.IsVirtualItem)
+                    {
+                        skippedPath++;
                         continue;
+                    }
+                    if (!(item is MediaBrowser.Controller.Entities.Movies.Movie) && !(item is MediaBrowser.Controller.Entities.TV.Episode))
+                    {
+                        skippedType++;
+                        continue;
+                    }
+
+                    inspected++;
 
                     MediaItemInfo info;
                     try
@@ -147,7 +158,38 @@ namespace Emby.AiSubtitle.Services
             }
 
             result.TotalCount = matchedCount;
+            _logger.Debug("AI Subtitle: 查询完成 variant={0}, inspected={1}, matched={2}, skippedPath={3}, skippedType={4}",
+                variant, inspected, matchedCount, skippedPath, skippedType);
             return result;
+        }
+
+        private static QueryResult<BaseItem> QueryPage(ILibraryManager libraryManager, int variant, int offset, string search)
+        {
+            var query = new InternalItemsQuery
+            {
+                Recursive = true,
+                StartIndex = offset,
+                Limit = QueryChunkSize
+            };
+
+            switch (variant)
+            {
+                case 0:
+                    query.IncludeItemTypes = new[] { "Movie", "Episode" };
+                    break;
+                case 1:
+                    query.MediaTypes = new[] { "Video" };
+                    query.IsFolder = false;
+                    break;
+                default:
+                    query.MediaTypes = new[] { "Video" };
+                    break;
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+                query.SearchTerm = search.Trim();
+
+            return libraryManager.QueryItems(query);
         }
 
         public MediaItemInfo Inspect(BaseItem item, string targetLanguage, ILocalizationManager loc)
@@ -218,18 +260,7 @@ namespace Emby.AiSubtitle.Services
             }
             catch (Exception ex)
             {
-                _logger.Debug("AI Subtitle: GetMediaSources 失败: " + ex.Message);
-            }
-
-            try
-            {
-                var manager = _host.TryResolve<IMediaSourceManager>();
-                if (manager != null)
-                    return manager.GetStaticMediaSources(item, false, null, null)?.ToList() ?? new List<MediaBrowser.Model.Dto.MediaSourceInfo>();
-            }
-            catch (Exception ex)
-            {
-                _logger.Debug("AI Subtitle: MediaSourceManager 失败: " + ex.Message);
+                _logger.Warn("AI Subtitle: GetMediaSources 失败: " + ex.Message);
             }
 
             return new List<MediaBrowser.Model.Dto.MediaSourceInfo>();

@@ -2,6 +2,11 @@
 
 本项目的主要变更记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.5] - 2026-12-19
+
+### 变更
+- 关于标签页的更新提示图标改为绿色圆底下载更新图标（`system_update_alt`）
+
 ## [1.4.4] - 2026-12-19
 
 ### 变更

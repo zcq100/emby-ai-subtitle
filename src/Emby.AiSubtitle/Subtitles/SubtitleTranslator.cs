@@ -395,7 +395,25 @@ namespace Emby.AiSubtitle.Subtitles
             for (var round = 0; round < 3 && remaining.Count > 0; round++)
             {
                 log?.Invoke("发送翻译请求：" + remaining.Count + " 条字幕，共 " + remaining.Sum(c => (c.Text ?? string.Empty).Length) + " 字符");
-                var result = await RequestBatchTranslationAsync(remaining, options, ct, log, usage, onUsage).ConfigureAwait(false);
+                Dictionary<int, string> result;
+                try
+                {
+                    result = await RequestBatchTranslationAsync(remaining, options, ct, log, usage, onUsage).ConfigureAwait(false);
+                }
+                catch (ContextOverflowException ex)
+                {
+                    if (remaining.Count <= 1)
+                    {
+                        log?.Invoke("单条字幕超出模型上下文限制，保留原文：" + ex.Message);
+                        return;
+                    }
+
+                    var mid = remaining.Count / 2;
+                    log?.Invoke("请求超出模型上下文限制，拆分为两批重试：" + remaining.Count + " 条 -> " + mid + " + " + (remaining.Count - mid));
+                    await TranslateBatchWithRetryAsync(remaining.Take(mid).ToList(), options, ct, log, usage, onUsage).ConfigureAwait(false);
+                    await TranslateBatchWithRetryAsync(remaining.Skip(mid).ToList(), options, ct, log, usage, onUsage).ConfigureAwait(false);
+                    return;
+                }
                 var missing = new List<SubtitleCue>();
                 foreach (var cue in remaining)
                 {
@@ -544,9 +562,14 @@ namespace Emby.AiSubtitle.Subtitles
                                 var status = (int)response.StatusCode;
                                 var retryable = status == 429 || status >= 500;
                                 var message = "AI 服务返回 HTTP " + status + ": " + Truncate(responseText, 400);
+                                if (status == 413 || (status == 400 && IsContextOverflowBody(responseText)))
+                                    throw new ContextOverflowException(message);
                                 if (!retryable)
                                     throw new TranslationException(message);
-                                lastError = new TranslationException(message, true);
+                                lastError = new TranslationException(message, true)
+                                {
+                                    RetryAfter = status == 429 ? GetRetryAfter(response) : null
+                                };
                             }
                         }
                     }
@@ -565,7 +588,12 @@ namespace Emby.AiSubtitle.Subtitles
                 }
 
                 if (attempt < 2)
-                    await Task.Delay(TimeSpan.FromSeconds(2 * (attempt + 1)), ct).ConfigureAwait(false);
+                {
+                    var delay = (lastError as TranslationException)?.RetryAfter ?? TimeSpan.FromSeconds(2 * (attempt + 1));
+                    if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
+                    if (delay > TimeSpan.FromSeconds(60)) delay = TimeSpan.FromSeconds(60);
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                }
             }
 
             throw lastError ?? new TranslationException("请求 AI 服务失败。");
@@ -791,6 +819,49 @@ namespace Emby.AiSubtitle.Subtitles
                 return int.TryParse(element.GetString(), out value);
             value = 0;
             return false;
+        }
+
+        private static bool IsContextOverflowBody(string body)
+        {
+            if (string.IsNullOrEmpty(body))
+                return false;
+            var lower = body.ToLowerInvariant();
+            return lower.Contains("context") || lower.Contains("token") || lower.Contains("too long") ||
+                lower.Contains("too large") || lower.Contains("maximum") || lower.Contains("exceed") ||
+                lower.Contains("length") || lower.Contains("limit") || lower.Contains("413");
+        }
+
+        private static TimeSpan? GetRetryAfter(HttpResponseMessage response)
+        {
+            try
+            {
+                var retryAfter = response.Headers.RetryAfter;
+                if (retryAfter != null)
+                {
+                    if (retryAfter.Delta.HasValue)
+                        return retryAfter.Delta.Value;
+                    if (retryAfter.Date.HasValue)
+                    {
+                        var delta = retryAfter.Date.Value - DateTimeOffset.UtcNow;
+                        if (delta > TimeSpan.Zero)
+                            return delta;
+                    }
+                }
+
+                IEnumerable<string> values;
+                if (response.Headers.TryGetValues("retry-after-ms", out values))
+                {
+                    var raw = values.FirstOrDefault();
+                    double ms;
+                    if (double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ms) && ms >= 0)
+                        return TimeSpan.FromMilliseconds(ms);
+                }
+            }
+            catch
+            {
+                // 忽略 Retry-After 解析错误，退回默认退避
+            }
+            return null;
         }
 
         private static string Truncate(string value, int maxLength)

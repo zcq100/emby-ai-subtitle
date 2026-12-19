@@ -61,6 +61,11 @@ namespace Emby.AiSubtitle.Configuration
         public int AutoTranslateMaxItems { get; set; } = 3;
 
         /// <summary>
+        /// 任务历史保留数量（20-5000）。
+        /// </summary>
+        public int MaxHistoryJobs { get; set; } = 500;
+
+        /// <summary>
         /// 自动任务跳过已有翻译失败记录的字幕，避免反复尝试消耗 token。
         /// </summary>
         public bool AutoTranslateSkipFailed { get; set; } = true;

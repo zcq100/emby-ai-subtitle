@@ -286,6 +286,73 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
+        public async Task TranslateDocument_SplitsBatchOnContextOverflow()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                if (input.Count > 1)
+                    return JsonResponse("{\"error\":{\"message\":\"This model's maximum context length is exceeded\"}}", HttpStatusCode.BadRequest);
+                var output = new JsonArray();
+                foreach (var item in input)
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["text"].GetValue<string>() });
+                return JsonResponse(ChatResponse(output.ToJsonString()));
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument();
+            for (var i = 1; i <= 4; i++)
+                doc.Cues.Add(new SubtitleCue { Id = i, Timing = "00:00:01,000 --> 00:00:02,000", Text = "line" + i });
+
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN",
+                BatchSize = 4
+            }, null, CancellationToken.None);
+
+            Assert.Equal("Tline1", doc.Cues[0].Text);
+            Assert.Equal("Tline4", doc.Cues[3].Text);
+            Assert.Equal(7, handler.Requests.Count);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_RespectsRetryAfterHeader()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                if (index == 0)
+                {
+                    var resp = JsonResponse("{\"error\":{\"message\":\"rate limited\"}}", (HttpStatusCode)429);
+                    resp.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                    return resp;
+                }
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                var output = new JsonArray();
+                foreach (var item in input)
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" });
+                return JsonResponse(ChatResponse(output.ToJsonString()));
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument
+            {
+                Cues = { new SubtitleCue { Id = 1, Timing = "00:00:01,000 --> 00:00:02,000", Text = "hello" } }
+            };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN"
+            }, null, CancellationToken.None);
+            sw.Stop();
+
+            Assert.Equal("T", doc.Cues[0].Text);
+            Assert.Equal(2, handler.Requests.Count);
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1.5));
+        }
+
+        [Fact]
         public async Task TranslateDocument_NonRetryableHttpErrorThrows()
         {
             var handler = new FakeHandler((req, body, index) => JsonResponse("{\"error\":{\"message\":\"invalid api key\"}}", HttpStatusCode.Unauthorized));

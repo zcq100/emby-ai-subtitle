@@ -22,7 +22,10 @@
     <!-- Emby 编译期引用，不随插件发布 -->
     <PackageReference Include="MediaBrowser.Server.Core" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="MediaBrowser.Common" Version="4.8.11" ExcludeAssets="runtime" PrivateAssets="all" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <!-- 运行时有 System.Text.Json，不随插件发布 -->
+    <PackageReference Update="System.Text.Json" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Update="System.Text.Encodings.Web" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <!-- 这些程序集已包含在 .NET 运行时中，不随插件发布，避免与宿主运行时冲突 -->
     <PackageReference Update="System.Memory" ExcludeAssets="runtime" />

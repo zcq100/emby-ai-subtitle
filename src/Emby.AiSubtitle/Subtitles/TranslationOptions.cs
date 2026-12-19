@@ -52,6 +52,15 @@ namespace Emby.AiSubtitle.Subtitles
         }
     }
 
+    /// <summary>模型返回内容无法解析为字幕译文，可通过拆分批次重试。</summary>
+    public class ResponseParseException : TranslationException
+    {
+        public ResponseParseException(string message)
+            : base(message)
+        {
+        }
+    }
+
     /// <summary>请求超出模型上下文/长度限制，可通过拆分批次重试。</summary>
     public class ContextOverflowException : TranslationException
     {

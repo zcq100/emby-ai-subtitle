@@ -115,6 +115,8 @@ namespace Emby.AiSubtitle.Services
     public class CompareRequest : IReturn<CompareResponse>
     {
         public string JobId { get; set; }
+        public int? StartIndex { get; set; }
+        public int? Limit { get; set; }
     }
 
     public class CompareCueInfo
@@ -132,6 +134,10 @@ namespace Emby.AiSubtitle.Services
         public string TargetLanguage { get; set; }
         public string SourceLanguage { get; set; }
         public string Note { get; set; }
+        public int TotalCount { get; set; }
+        public int StartIndex { get; set; }
+        public int Limit { get; set; }
+        public bool HasMore { get; set; }
         public List<CompareCueInfo> Cues { get; set; } = new List<CompareCueInfo>();
     }
 

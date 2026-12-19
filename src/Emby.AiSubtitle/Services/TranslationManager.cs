@@ -83,7 +83,7 @@ namespace Emby.AiSubtitle.Services
 
     public class TranslationManager
     {
-        private const int MaxStoredJobs = 500;
+        private const int DefaultMaxStoredJobs = 500;
 
         private static readonly JsonSerializerOptions JobJsonOptions = new JsonSerializerOptions
         {
@@ -100,6 +100,19 @@ namespace Emby.AiSubtitle.Services
 
         private readonly ConcurrentDictionary<string, TranslationJob> _jobs = new ConcurrentDictionary<string, TranslationJob>();
         private readonly ConcurrentDictionary<string, CancellationTokenSource> _cts = new ConcurrentDictionary<string, CancellationTokenSource>();
+
+        private int GetMaxStoredJobs()
+        {
+            try
+            {
+                var configured = _configProvider() != null ? _configProvider().MaxHistoryJobs : DefaultMaxStoredJobs;
+                return Math.Max(20, Math.Min(5000, configured));
+            }
+            catch
+            {
+                return DefaultMaxStoredJobs;
+            }
+        }
 
         public TranslationManager(IApplicationHost host, Func<PluginConfiguration> configProvider, ILogger logger, string storagePath = null)
         {
@@ -163,7 +176,7 @@ namespace Emby.AiSubtitle.Services
 
                     var snapshot = _jobs.Values
                         .OrderByDescending(j => j.CreatedAt)
-                        .Take(MaxStoredJobs)
+                        .Take(GetMaxStoredJobs())
                         .ToList();
                     var json = JsonSerializer.Serialize(snapshot, JobJsonOptions);
                     var tempPath = _storagePath + ".tmp";
@@ -183,7 +196,7 @@ namespace Emby.AiSubtitle.Services
         {
             return _jobs.Values
                 .OrderByDescending(j => j.CreatedAt)
-                .Take(MaxStoredJobs)
+                .Take(GetMaxStoredJobs())
                 .ToList();
         }
 
@@ -270,13 +283,14 @@ namespace Emby.AiSubtitle.Services
 
         private void TrimOldJobs()
         {
-            if (_jobs.Count <= MaxStoredJobs)
+            var maxStored = GetMaxStoredJobs();
+            if (_jobs.Count <= maxStored)
                 return;
 
             var stale = _jobs.Values
                 .Where(j => j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled")
                 .OrderBy(j => j.CreatedAt)
-                .Take(_jobs.Count - MaxStoredJobs)
+                .Take(_jobs.Count - maxStored)
                 .ToList();
             foreach (var job in stale)
             {
@@ -451,7 +465,7 @@ namespace Emby.AiSubtitle.Services
             return new DeleteJobResponse { Success = true, SubtitleDeleted = deleted };
         }
 
-        public async Task<CompareResponse> GetComparisonAsync(string id, CancellationToken ct)
+        public async Task<CompareResponse> GetComparisonAsync(string id, int startIndex, int limit, CancellationToken ct)
         {
             var job = GetJob(id);
             if (job == null)
@@ -539,7 +553,7 @@ namespace Emby.AiSubtitle.Services
                     }
                 }
 
-                for (var i = 0; i < targetDoc.Cues.Count && cues.Count < 5000; i++)
+                for (var i = 0; i < targetDoc.Cues.Count; i++)
                 {
                     var tc = targetDoc.Cues[i];
                     var timing = SubtitleTime.NormalizeTiming(tc.Timing);
@@ -565,7 +579,6 @@ namespace Emby.AiSubtitle.Services
             {
                 foreach (var sc in sourceDoc.Cues)
                 {
-                    if (cues.Count >= 5000) break;
                     cues.Add(new CompareCueInfo
                     {
                         Timing = SubtitleTime.NormalizeTiming(sc.Timing),
@@ -575,7 +588,15 @@ namespace Emby.AiSubtitle.Services
                 }
             }
 
-            response.Cues = cues;
+            var total = cues.Count;
+            if (startIndex < 0) startIndex = 0;
+            if (limit <= 0) limit = 200;
+            if (limit > 500) limit = 500;
+            response.TotalCount = total;
+            response.StartIndex = startIndex;
+            response.Limit = limit;
+            response.Cues = cues.Skip(startIndex).Take(limit).ToList();
+            response.HasMore = startIndex + response.Cues.Count < total;
             response.Note = notes.Count > 0 ? string.Join("；", notes) : null;
             return response;
         }

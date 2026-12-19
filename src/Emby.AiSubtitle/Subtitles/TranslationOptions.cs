@@ -1,3 +1,4 @@
+using System;
 using Emby.AiSubtitle.Configuration;
 
 namespace Emby.AiSubtitle.Subtitles
@@ -40,10 +41,21 @@ namespace Emby.AiSubtitle.Subtitles
     {
         public bool Retryable { get; }
 
+        public TimeSpan? RetryAfter { get; set; }
+
         public TranslationException(string message, bool retryable = false, System.Exception inner = null)
             : base(message, inner)
         {
             Retryable = retryable;
+        }
+    }
+
+    /// <summary>请求超出模型上下文/长度限制，可通过拆分批次重试。</summary>
+    public class ContextOverflowException : TranslationException
+    {
+        public ContextOverflowException(string message)
+            : base(message)
+        {
         }
     }
 }

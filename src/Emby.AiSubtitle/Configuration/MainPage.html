@@ -112,6 +112,8 @@
             .ai-compare-source { color: #aeb7c2; font-weight: 400; }
             .ai-compare-target { color: #f2f5f8; font-weight: 600; }
             .ai-compare-empty { padding: 32px 12px; text-align: center; color: #9aa4b2; font-weight: 400; }
+            .ai-compare-footer { display: flex; justify-content: center; padding: 6px 18px 14px; flex-shrink: 0; }
+            .ai-compare-footer .emby-button[hidden] { display: none !important; }
             @media (max-width: 640px) {
                 .ai-compare-head { display: none; }
                 .ai-compare-cols { grid-template-columns: 1fr; gap: 10px; }
@@ -235,6 +237,9 @@
                         <div class="inputContainer">
                             <input is="emby-input" type="number" min="5" max="600" id="txtTimeoutSeconds" label="请求超时（秒）" />
                         </div>
+                        <div class="inputContainer">
+                            <input is="emby-input" type="number" min="20" max="5000" id="txtMaxHistoryJobs" label="任务历史保留数量" />
+                        </div>
                     </div>
                 </div>
 
@@ -307,6 +312,9 @@
                 <div class="ai-compare-col-head">AI 翻译 <span id="compareTargetLang" class="ai-lang-tag"></span></div>
             </div>
             <div class="ai-compare-body" id="compareBody"></div>
+            <div class="ai-compare-footer">
+                <button is="emby-button" type="button" id="btnCompareMore" class="raised button-alt emby-button" hidden><span>加载更多</span></button>
+            </div>
         </div>
     </div>
 </div>

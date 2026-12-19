@@ -20,6 +20,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             .replace(/'/g, '&#39;');
     }
 
+    function setButtonLabel(btn, text) {
+        if (!btn) return;
+        var span = btn.querySelector('span');
+        if (span) span.textContent = text;
+        else btn.textContent = text;
+    }
+
     function showToast(message, isError) {
         var el = document.createElement('div');
         el.className = isError ? 'ai-toast ai-toast-error' : 'ai-toast';
@@ -239,6 +246,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view.querySelector('#txtBatchSize').value = config.BatchSize || 40;
         view.querySelector('#txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
+        view.querySelector('#txtMaxHistoryJobs').value = config.MaxHistoryJobs || 500;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
         view.querySelector('#chkAutoSkipFailed').checked = config.AutoTranslateSkipFailed !== false;
@@ -304,6 +312,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.BatchSize = intVal(view, '#txtBatchSize', 40);
             config.MaxCharsPerRequest = intVal(view, '#txtMaxCharsPerRequest', 6000);
             config.TimeoutSeconds = intVal(view, '#txtTimeoutSeconds', 120);
+            config.MaxHistoryJobs = Math.max(20, Math.min(5000, intVal(view, '#txtMaxHistoryJobs', 500)));
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
             config.AutoTranslateSkipFailed = view.querySelector('#chkAutoSkipFailed').checked;
@@ -793,60 +802,99 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         modal.hidden = false;
     }
 
-    function openCompareModal(view, jobId) {
+    function appendCompareRows(body, cues) {
+        var html = '';
+        cues.forEach(function (cue) {
+            html += '<div class="ai-compare-row">' +
+                '<div class="ai-compare-time">' + esc(cue.Timing || '') + '</div>' +
+                '<div class="ai-compare-cols">' +
+                '<div class="ai-compare-cell ai-compare-source" data-label="源字幕">' + esc(cue.Source || '') + '</div>' +
+                '<div class="ai-compare-cell ai-compare-target" data-label="AI 翻译">' + esc(cue.Translation || '') + '</div>' +
+                '</div>' +
+                '</div>';
+        });
+        body.insertAdjacentHTML('beforeend', html);
+    }
+
+    function loadComparePage(view, jobId, startIndex, reset) {
         var modal = view._aiCompareModal || document.getElementById('compareModal');
         if (!modal) return;
+        var state = view._aiCompareState;
+        if (!state || state.busy) return;
+        state.busy = true;
+
         var title = modal.querySelector('#compareTitle');
         var status = modal.querySelector('#compareStatus');
         var body = modal.querySelector('#compareBody');
         var sourceLang = modal.querySelector('#compareSourceLang');
         var targetLang = modal.querySelector('#compareTargetLang');
-        modal.hidden = false;
-        title.textContent = '字幕对比';
-        sourceLang.textContent = '';
-        targetLang.textContent = '';
-        status.hidden = false;
-        status.className = 'ai-compare-status';
-        status.textContent = '正在加载字幕对比...';
-        body.innerHTML = '';
-        aiApi('POST', 'AiSubtitle/Compare', { JobId: jobId }).then(function (res) {
+        var moreBtn = modal.querySelector('#btnCompareMore');
+
+        if (reset) {
+            title.textContent = '字幕对比';
+            sourceLang.textContent = '';
+            targetLang.textContent = '';
+            status.hidden = false;
+            status.className = 'ai-compare-status';
+            status.textContent = '正在加载字幕对比...';
+            body.innerHTML = '';
+            body.scrollTop = 0;
+        }
+        moreBtn.hidden = true;
+
+        aiApi('POST', 'AiSubtitle/Compare', { JobId: jobId, StartIndex: startIndex, Limit: 200 }).then(function (res) {
+            state.busy = false;
             if (!res || !res.Success) {
+                status.hidden = false;
                 status.className = 'ai-compare-status err';
                 status.textContent = '加载失败：' + ((res && res.Error) || '未知错误');
                 return;
             }
-            title.textContent = res.ItemName || '字幕对比';
-            sourceLang.textContent = res.SourceLanguage || '未知';
-            targetLang.textContent = res.TargetLanguage || '';
-            if (res.Note) {
-                status.hidden = false;
-                status.className = 'ai-compare-status';
-                status.textContent = res.Note;
-            } else {
-                status.hidden = true;
-                status.textContent = '';
+            if (reset) {
+                title.textContent = res.ItemName || '字幕对比';
+                sourceLang.textContent = res.SourceLanguage || '未知';
+                targetLang.textContent = res.TargetLanguage || '';
+                if (res.Note) {
+                    status.hidden = false;
+                    status.className = 'ai-compare-status';
+                    status.textContent = res.Note;
+                } else {
+                    status.hidden = true;
+                    status.textContent = '';
+                }
             }
             var cues = res.Cues || [];
-            if (!cues.length) {
+            if (reset && !cues.length) {
                 body.innerHTML = '<div class="ai-compare-empty">没有可显示的字幕。</div>';
-                return;
+            } else if (cues.length) {
+                appendCompareRows(body, cues);
             }
-            var html = '';
-            cues.forEach(function (cue) {
-                html += '<div class="ai-compare-row">' +
-                    '<div class="ai-compare-time">' + esc(cue.Timing || '') + '</div>' +
-                    '<div class="ai-compare-cols">' +
-                    '<div class="ai-compare-cell ai-compare-source" data-label="源字幕">' + esc(cue.Source || '') + '</div>' +
-                    '<div class="ai-compare-cell ai-compare-target" data-label="AI 翻译">' + esc(cue.Translation || '') + '</div>' +
-                    '</div>' +
-                    '</div>';
-            });
-            body.innerHTML = html;
-            body.scrollTop = 0;
+            state.startIndex = startIndex + cues.length;
+            state.total = res.TotalCount || state.startIndex;
+            moreBtn.hidden = !res.HasMore;
+            moreBtn.disabled = false;
+            setButtonLabel(moreBtn, res.HasMore ? '加载更多（' + state.startIndex + ' / ' + state.total + '）' : '加载更多');
         }, function (err) {
+            state.busy = false;
+            status.hidden = false;
             status.className = 'ai-compare-status err';
             status.textContent = '加载失败：' + (err && err.message ? err.message : err);
+            if (!reset) {
+                moreBtn.hidden = false;
+                moreBtn.disabled = false;
+                setButtonLabel(moreBtn, '加载更多');
+            }
         });
+    }
+
+    function openCompareModal(view, jobId) {
+        var modal = view._aiCompareModal || document.getElementById('compareModal');
+        if (!modal) return;
+        modal.hidden = false;
+        var moreBtn = modal.querySelector('#btnCompareMore');
+        if (moreBtn) moreBtn.hidden = true;
+        view._aiCompareState = { jobId: jobId, startIndex: 0, total: 0, busy: false };
+        loadComparePage(view, jobId, 0, true);
     }
 
     function View(view, params) {
@@ -1048,6 +1096,14 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         compareModal.querySelector('#btnCompareClose').addEventListener('click', function () {
             compareModal.hidden = true;
+        });
+        compareModal.querySelector('#btnCompareMore').addEventListener('click', function () {
+            var state = view._aiCompareState;
+            if (!state || state.busy) return;
+            var moreBtn = compareModal.querySelector('#btnCompareMore');
+            moreBtn.disabled = true;
+            setButtonLabel(moreBtn, '正在加载...');
+            loadComparePage(view, state.jobId, state.startIndex, false);
         });
         compareModal.addEventListener('click', function (e) {
             if (e.target === compareModal) compareModal.hidden = true;

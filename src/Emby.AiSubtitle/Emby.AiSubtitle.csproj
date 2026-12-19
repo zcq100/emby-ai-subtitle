@@ -13,6 +13,8 @@
     <Product>AI 字幕</Product>
     <Copyright>Copyright © 2026 zcq100</Copyright>
     <Description>使用 OpenAI 兼容接口，为缺少目标语言字幕的媒体 AI 翻译字幕。</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://git.r1a.co:5000/zcq100/emby-ai-subtitle.git</RepositoryUrl>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

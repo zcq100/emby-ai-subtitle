@@ -1,20 +1,22 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Emby.AiSubtitle.Configuration;
 using Emby.AiSubtitle.Services;
 using MediaBrowser.Common;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 
 namespace Emby.AiSubtitle
 {
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
-        public const string PluginName = "AI Subtitle";
+        public const string PluginName = "AI 字幕";
 
         public static Plugin Instance { get; private set; }
 
@@ -22,7 +24,7 @@ namespace Emby.AiSubtitle
 
         public override string Name => PluginName;
 
-        public override string Description => "使用 OpenAI 兼容接口，为缺少目标语言字幕的媒体 AI 翻译字幕。";
+        public override string Description => "使用 OpenAI 兼容接口，为缺少目标语言字幕的媒体 AI 翻译字幕并生成外挂字幕。作者：zcq100";
 
         public IApplicationHost Host { get; }
 
@@ -42,7 +44,7 @@ namespace Emby.AiSubtitle
             Host = applicationHost;
             _logger = logManager != null ? logManager.GetLogger("AiSubtitle") : null;
             Jobs = new TranslationManager(applicationHost, () => Configuration, _logger);
-            _logger?.Info("AI Subtitle 插件已加载。");
+            _logger?.Info("AI 字幕插件已加载。");
         }
 
         public IEnumerable<PluginPageInfo> GetPages()
@@ -53,8 +55,8 @@ namespace Emby.AiSubtitle
                 new PluginPageInfo
                 {
                     Name = "aisubtitle",
-                    DisplayName = "AI 字幕翻译",
-                    EmbeddedResourcePath = ns + ".Configuration.ConfigPage.html",
+                    DisplayName = "AI 字幕",
+                    EmbeddedResourcePath = ns + ".Configuration.MainPage.html",
                     EnableInMainMenu = true,
                     MenuSection = "server",
                     MenuIcon = "subtitles"
@@ -62,27 +64,19 @@ namespace Emby.AiSubtitle
                 new PluginPageInfo
                 {
                     Name = "aisubtitlejs",
-                    EmbeddedResourcePath = ns + ".Configuration.ConfigPage.js",
-                    EnableInMainMenu = false,
-                    IsMainConfigPage = false
-                },
-                new PluginPageInfo
-                {
-                    Name = "aisubtitletranslate",
-                    DisplayName = "AI 字幕翻译管理",
-                    EmbeddedResourcePath = ns + ".Configuration.TranslatePage.html",
-                    EnableInMainMenu = true,
-                    MenuSection = "server",
-                    MenuIcon = "translate"
-                },
-                new PluginPageInfo
-                {
-                    Name = "aisubtitletranslatejs",
-                    EmbeddedResourcePath = ns + ".Configuration.TranslatePage.js",
+                    EmbeddedResourcePath = ns + ".Configuration.MainPage.js",
                     EnableInMainMenu = false,
                     IsMainConfigPage = false
                 }
             };
         }
+
+        public Stream GetThumbImage()
+        {
+            var type = GetType();
+            return type.Assembly.GetManifestResourceStream(type.Namespace + ".thumb.png");
+        }
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
     }
 }

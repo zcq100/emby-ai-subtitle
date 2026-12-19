@@ -5,11 +5,14 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Emby.AiSubtitle</AssemblyName>
     <RootNamespace>Emby.AiSubtitle</RootNamespace>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <Authors>Emby.AiSubtitle</Authors>
-    <Description>AI subtitle translation plugin for Emby (OpenAI-compatible endpoints).</Description>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <Authors>zcq100</Authors>
+    <Company>zcq100</Company>
+    <Product>AI 字幕</Product>
+    <Copyright>Copyright © 2026 zcq100</Copyright>
+    <Description>使用 OpenAI 兼容接口，为缺少目标语言字幕的媒体 AI 翻译字幕。</Description>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -30,14 +33,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="Configuration\ConfigPage.html" />
-    <None Remove="Configuration\TranslatePage.html" />
-    <None Remove="Configuration\ConfigPage.js" />
-    <None Remove="Configuration\TranslatePage.js" />
-    <EmbeddedResource Include="Configuration\ConfigPage.html" />
-    <EmbeddedResource Include="Configuration\TranslatePage.html" />
-    <EmbeddedResource Include="Configuration\ConfigPage.js" />
-    <EmbeddedResource Include="Configuration\TranslatePage.js" />
+    <None Remove="Configuration\MainPage.html" />
+    <None Remove="Configuration\MainPage.js" />
+    <None Remove="thumb.png" />
+    <EmbeddedResource Include="Configuration\MainPage.html" />
+    <EmbeddedResource Include="Configuration\MainPage.js" />
+    <EmbeddedResource Include="thumb.png" />
+    <None Include="thumb.png">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
   </ItemGroup>
 
   <!-- 打包成 Emby 插件 zip（Release 构建自动生成） -->

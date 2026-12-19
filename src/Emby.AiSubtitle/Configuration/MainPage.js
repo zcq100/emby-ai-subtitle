@@ -930,7 +930,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         loadComparePage(view, jobId, 0, true);
     }
 
-    var RELEASES_URL = 'https://github.com/zcq100/emby-ai-subtitle/releases';
+    var REPO_URL = 'https://github.com/zcq100/emby-ai-subtitle';
+    var RELEASES_URL = REPO_URL + '/releases';
 
     function updateAboutIcon(view) {
         var img = view.querySelector('#aboutIcon');
@@ -965,6 +966,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             view._aiUpdateInfo = res;
             var ver = view.querySelector('#aboutVersion');
             if (ver) ver.textContent = res.CurrentVersion || '-';
+            var verLink = view.querySelector('#aboutVersionLink');
+            if (verLink && res.CurrentVersion) {
+                verLink.setAttribute('href', REPO_URL + '/releases/tag/v' + String(res.CurrentVersion).replace(/^v/i, ''));
+            }
             var badge = view.querySelector('#tabAboutBadge');
             if (badge) badge.hidden = !res.HasUpdate;
             var result = view.querySelector('#updateResult');

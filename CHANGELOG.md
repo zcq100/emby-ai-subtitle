@@ -2,6 +2,12 @@
 
 本项目的主要变更记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.2] - 2026-12-19
+
+### 新增
+- 关于页版本号可点击跳转到当前版本的 Release 页面
+- 关于页展示插件功能说明信息
+
 ## [1.4.1] - 2026-12-19
 
 ### 修复

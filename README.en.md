@@ -47,6 +47,7 @@ Detailed documentation is currently available in Chinese:
 - [REST API](docs/api.md)
 - [How It Works & Limitations](docs/architecture.md)
 - [Development & Build](docs/development.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -45,6 +45,7 @@
 - [接口文档](docs/api.md)
 - [工作原理与限制](docs/architecture.md)
 - [开发与构建](docs/development.md)
+- [更新日志](CHANGELOG.md)
 
 ## 开源协议
 

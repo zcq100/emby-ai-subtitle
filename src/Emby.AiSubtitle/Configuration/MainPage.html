@@ -1,9 +1,6 @@
 <div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/aisubtitlejs" data-title="AI 字幕">
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page settingsContainer">
         <style>
-            .ai-page-header { margin-bottom: 12px; }
-            .ai-page-header h2 { margin: 0 0 4px; }
-            .ai-page-header p { margin: 0; opacity: .75; font-size: 13px; line-height: 1.6; }
             .ai-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(128,128,128,.28); margin-bottom: 18px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; background: var(--theme-background-color, inherit); }
             .ai-tab-btn { border: 0; background: transparent; color: inherit; opacity: .68; padding: 10px 18px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
             .ai-tab-btn:hover { opacity: 1; background: rgba(128,128,128,.12); }
@@ -37,16 +34,15 @@
             .ai-jobs-table tbody tr { border-bottom: 1px solid rgba(128,128,128,.14); }
             .ai-progress { width: 90px; vertical-align: middle; }
             .ai-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
-            .ai-test-result { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; min-height: 18px; }
+            .ai-test-result { font-size: 13px; white-space: pre-wrap; word-break: break-all; min-height: 18px; }
+            .ai-hint { font-size: 12px; margin-top: 4px; word-break: break-all; opacity: .75; }
+            .ai-hint.err { color: #e53935; opacity: 1; }
+            .ai-model-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+            .ai-model-row .selectContainer { flex: 2 1 240px; min-width: 200px; }
+            .ai-model-row .inputContainer { flex: 1 1 160px; min-width: 140px; }
+            .ai-prompt-label { display: block; width: 100%; }
+            .ai-prompt-label textarea { width: 100%; box-sizing: border-box; }
         </style>
-
-        <div class="ai-page-header">
-            <h2>AI 字幕</h2>
-            <p>
-                当媒体缺少目标语言字幕时，选择一个已有的文本字幕（外挂或内嵌）并调用 AI 翻译，生成 <code>&lt;视频文件名&gt;.ai.&lt;语言&gt;.srt</code> 外挂字幕，
-                之后在 Emby 播放器的字幕菜单中选择该语言即可。支持任意 OpenAI 兼容的 Chat Completions 服务。
-            </p>
-        </div>
 
         <div class="ai-tabs" role="tablist">
             <button type="button" class="ai-tab-btn active" data-tab="manage" role="tab">翻译管理</button>
@@ -62,7 +58,7 @@
                         <input is="emby-input" type="text" id="txtTargetLanguage" label="目标语言" placeholder="zh-CN" />
                     </div>
                     <div class="inputContainer" style="min-width:200px;flex:1 1 260px;">
-                        <input is="emby-input" type="text" id="txtSearch" label="搜索片名" placeholder="留空显示全部" />
+                        <input is="emby-input" type="text" id="txtSearch" label="搜索片名" />
                     </div>
                     <label class="toggleContainer" style="margin-bottom:10px;">
                         <input is="emby-toggle" type="checkbox" id="chkOnlyMissing" checked="checked" />
@@ -78,9 +74,8 @@
         <!-- 翻译任务 -->
         <div class="ai-tab-panel" data-tab-panel="jobs" hidden>
             <div class="ai-card">
-                <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-                    <div class="ai-section-title" style="margin:0;">后台翻译任务</div>
-                    <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button" style="margin-left:auto;"><span>刷新</span></button>
+                <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+                    <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button"><span>刷新</span></button>
                 </div>
                 <div id="jobsContainer"></div>
             </div>
@@ -90,31 +85,27 @@
         <div class="ai-tab-panel" data-tab-panel="settings" hidden>
             <form id="settingsForm">
                 <div class="ai-card">
-                    <div class="ai-section-title">AI 服务配置</div>
+                    <div class="ai-section-title">服务配置</div>
                     <div class="inputContainer">
                         <input is="emby-input" type="url" id="txtEndpoint" label="服务端点 (Endpoint)" placeholder="https://api.openai.com/v1" />
-                        <div class="fieldDescription">
-                            填写 API 的 Base URL，例如 <code>https://api.openai.com/v1</code>、<code>https://api.deepseek.com/v1</code>。
-                            插件会自动拼接 <code>/chat/completions</code>；也可以直接填写完整的 <code>.../chat/completions</code> 地址。
-                        </div>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="password" id="txtApiKey" label="API Key" autocomplete="off" />
-                        <div class="fieldDescription">通过 <code>Authorization: Bearer &lt;API Key&gt;</code> 发送；使用无需鉴权的本地服务时可留空。</div>
                     </div>
-                    <div class="ai-row">
-                        <div class="inputContainer">
-                            <input is="emby-input" type="text" id="txtModel" label="模型 (Model)" placeholder="gpt-4o-mini" />
-                            <div class="fieldDescription">例如 <code>gpt-4o-mini</code>、<code>deepseek-chat</code>、<code>qwen-plus</code>。</div>
+                    <div class="ai-model-row">
+                        <div class="selectContainer">
+                            <select is="emby-select" id="selModel" label="模型 (Model)"></select>
                         </div>
                         <div class="inputContainer">
                             <input is="emby-input" type="text" id="txtDefaultTargetLanguage" label="默认目标语言" placeholder="zh-CN" />
-                            <div class="fieldDescription">语言代码，例如 <code>zh-CN</code>、<code>zh-TW</code>、<code>en</code>、<code>ja</code>。</div>
                         </div>
+                        <button is="emby-button" type="button" id="btnRefreshModels" class="raised button-alt emby-button" style="margin-bottom:8px;"><span>刷新模型</span></button>
                     </div>
-                    <div class="inputContainer" style="margin-bottom:0;">
-                        <textarea is="emby-input" rows="3" id="txtExtraPrompt" label="附加翻译要求（可选）" placeholder="例如：人名保留英文原文；语气口语化。"></textarea>
-                        <div class="fieldDescription">附加在系统提示词后面，用于控制术语与风格。</div>
+                    <div id="modelStatus" class="ai-hint" hidden></div>
+                    <div class="inputContainer" style="margin-bottom:0;margin-top:12px;">
+                        <label class="ai-prompt-label">
+                            <textarea is="emby-textarea" rows="3" id="txtExtraPrompt" label="附加翻译要求（可选）" placeholder="例如：人名保留英文原文；语气口语化。"></textarea>
+                        </label>
                     </div>
                 </div>
 
@@ -123,39 +114,37 @@
                     <div class="ai-row">
                         <div class="inputContainer">
                             <input is="emby-input" type="number" min="1" max="200" id="txtBatchSize" label="每批字幕条数" />
-                            <div class="fieldDescription">单次请求最多字幕条数，默认 40。</div>
                         </div>
                         <div class="inputContainer">
                             <input is="emby-input" type="number" min="500" max="50000" id="txtMaxCharsPerRequest" label="每次请求字符上限" />
-                            <div class="fieldDescription">避免超出模型上下文，默认 6000。</div>
                         </div>
                         <div class="inputContainer">
                             <input is="emby-input" type="number" min="5" max="600" id="txtTimeoutSeconds" label="请求超时（秒）" />
-                            <div class="fieldDescription">单次请求超时时间，默认 120。</div>
                         </div>
                     </div>
                 </div>
 
                 <div class="ai-card">
-                    <div class="ai-section-title">自动翻译（计划任务）</div>
-                    <label class="toggleContainer">
-                        <input is="emby-toggle" type="checkbox" id="chkAutoTranslateMissing" />
-                        <span>启用自动翻译计划任务</span>
-                    </label>
-                    <div class="fieldDescription" style="margin-bottom:12px;">
-                        启用后，“AI 字幕自动翻译”计划任务（默认每天凌晨 3 点运行，也可在控制台 -> 计划任务中手动运行）
-                        会自动为缺少目标语言字幕且已有文本字幕的媒体生成翻译字幕。
-                    </div>
-                    <div class="inputContainer" style="margin-bottom:0;">
-                        <input is="emby-input" type="number" min="1" max="50" id="txtAutoTranslateMaxItems" label="每次任务最多翻译数量" />
-                        <div class="fieldDescription">每次计划任务运行最多处理多少个媒体条目，默认 3。</div>
+                    <div class="ai-section-title">自动翻译计划任务</div>
+                    <div class="ai-row">
+                        <div style="display:flex;align-items:center;">
+                            <label class="toggleContainer">
+                                <input is="emby-toggle" type="checkbox" id="chkAutoTranslateMissing" />
+                                <span>启用自动翻译计划任务</span>
+                            </label>
+                        </div>
+                        <div class="inputContainer">
+                            <input is="emby-input" type="number" min="1" max="50" id="txtAutoTranslateMaxItems" label="每次任务最多翻译数量" />
+                        </div>
                     </div>
                 </div>
 
-                <div class="ai-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-                    <button is="emby-button" type="button" id="btnTest" class="raised button-alt emby-button"><span>测试连接</span></button>
-                    <button is="emby-button" type="submit" id="btnSave" class="raised button-submit emby-button"><span>保存设置</span></button>
-                    <div id="testResult" class="ai-test-result" style="margin-top:0;flex:1 1 240px;"></div>
+                <div class="ai-card">
+                    <div class="ai-actions" style="margin-top:0;">
+                        <button is="emby-button" type="button" id="btnTest" class="raised button-alt emby-button"><span>测试连接</span></button>
+                        <button is="emby-button" type="submit" id="btnSave" class="raised button-submit emby-button"><span>保存设置</span></button>
+                        <div id="testResult" class="ai-test-result" style="flex:1 1 240px;"></div>
+                    </div>
                 </div>
             </form>
         </div>

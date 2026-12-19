@@ -95,6 +95,8 @@
             .ai-about-icon { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: rgba(128,128,128,.12); }
             .ai-about-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
             .ai-about-line { font-size: 13px; opacity: .82; margin-top: 2px; }
+            .ai-version-link { color: inherit; text-decoration: underline; cursor: pointer; }
+            .ai-about-desc { margin: 0 0 12px; font-size: 13px; line-height: 1.65; opacity: .82; }
             .ai-about-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
             .ai-update-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
             .ai-update-row .ai-hint { margin-top: 0; }
@@ -309,10 +311,14 @@
                     <img id="aboutIcon" class="ai-about-icon" alt="" />
                     <div>
                         <div class="ai-about-name">AI 字幕</div>
-                        <div class="ai-about-line">版本：<span id="aboutVersion">-</span></div>
+                        <div class="ai-about-line">版本：<a id="aboutVersionLink" href="#" target="_blank" rel="noopener" class="ai-version-link" title="查看当前版本发布页面"><span id="aboutVersion">-</span></a></div>
                         <div class="ai-about-line">作者：zcq100</div>
                     </div>
                 </div>
+                <p class="ai-about-desc">
+                    为缺少目标语言字幕的 Emby 媒体调用任意 OpenAI 兼容接口进行 AI 字幕翻译，并自动生成可在播放器中直接选用的外挂 SRT 字幕。
+                    支持外挂/内嵌文本字幕提取、剧集折叠、忽略清单、任务历史与日志、字幕对比、自动翻译计划任务、播放自动翻译及插件自更新。
+                </p>
                 <div class="ai-about-links">
                     <span>仓库：</span>
                     <a is="emby-linkbutton" class="button-link emby-button" href="https://github.com/zcq100/emby-ai-subtitle" target="_blank" rel="noopener">GitHub</a>

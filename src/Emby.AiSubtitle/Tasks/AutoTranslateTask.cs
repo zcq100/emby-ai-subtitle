@@ -32,12 +32,18 @@ namespace Emby.AiSubtitle.Tasks
             if (!config.AutoTranslateMissing)
                 return;
 
-            if (string.IsNullOrWhiteSpace(config.Endpoint) || string.IsNullOrWhiteSpace(config.Model))
-                return;
-
             var logger = plugin.Host.TryResolve<ILogManager>()?.GetLogger("AiSubtitle");
+            if (!AiServiceHealth.IsConfigured(config))
+            {
+                logger?.Warn("AI Subtitle 自动任务: 尚未配置服务端点或模型，已跳过");
+                return;
+            }
             var targetLanguage = string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim();
             var maxItems = config.AutoTranslateMaxItems <= 0 ? 1 : config.AutoTranslateMaxItems;
+
+            var healthOptions = Subtitles.TranslationOptions.FromConfiguration(config);
+            if (!await AiServiceHealth.IsAvailableAsync(healthOptions, logger, cancellationToken).ConfigureAwait(false))
+                return;
 
             var inspector = new MediaInspector(plugin.Host, logger, plugin.IgnoreList);
             var fetchLimit = Math.Min(200, Math.Max(maxItems * 20, 100));

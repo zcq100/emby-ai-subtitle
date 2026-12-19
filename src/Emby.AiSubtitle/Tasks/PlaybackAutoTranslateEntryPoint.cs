@@ -49,11 +49,11 @@ namespace Emby.AiSubtitle.Tasks
             if (item == null)
                 return;
 
-            Task.Run(() =>
+            Task.Run(async () =>
             {
                 try
                 {
-                    HandlePlaybackStart(item);
+                    await HandlePlaybackStartAsync(item).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -62,7 +62,7 @@ namespace Emby.AiSubtitle.Tasks
             });
         }
 
-        private void HandlePlaybackStart(BaseItem item)
+        private async Task HandlePlaybackStartAsync(BaseItem item)
         {
             var plugin = Plugin.Instance;
             if (plugin == null)
@@ -71,8 +71,11 @@ namespace Emby.AiSubtitle.Tasks
             var config = plugin.Configuration;
             if (!config.AutoTranslateOnPlayback)
                 return;
-            if (string.IsNullOrWhiteSpace(config.Endpoint) || string.IsNullOrWhiteSpace(config.Model))
+            if (!AiServiceHealth.IsConfigured(config))
+            {
+                _logger?.Warn("AI Subtitle: 已启用播放自动翻译，但尚未配置服务端点或模型，已跳过");
                 return;
+            }
             if (!(item is MediaBrowser.Controller.Entities.Movies.Movie) && !(item is MediaBrowser.Controller.Entities.TV.Episode))
                 return;
 
@@ -93,6 +96,11 @@ namespace Emby.AiSubtitle.Tasks
                 return;
             }
             if (plugin.Jobs.GetActiveJob(item.Id, targetLanguage) != null)
+                return;
+
+            var options = Subtitles.TranslationOptions.FromConfiguration(config);
+            options.TargetLanguage = targetLanguage;
+            if (!await AiServiceHealth.IsAvailableAsync(options, _logger, System.Threading.CancellationToken.None).ConfigureAwait(false))
                 return;
 
             _logger?.Info("AI Subtitle: 播放触发自动翻译 [{0}] -> {1}", item.Name, targetLanguage);

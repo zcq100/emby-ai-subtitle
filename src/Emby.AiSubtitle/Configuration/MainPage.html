@@ -233,7 +233,7 @@
                     </div>
                     <div class="inputContainer" style="margin-bottom:0;margin-top:12px;">
                         <label class="ai-prompt-label">
-                            <textarea is="emby-textarea" rows="3" id="txtExtraPrompt" label="附加翻译要求（可选）" placeholder="译文口语化，不要留句尾句号。"></textarea>
+                            <textarea is="emby-textarea" rows="3" id="txtExtraPrompt" label="附加翻译要求（可选）" placeholder="例如：人名保留英文原文"></textarea>
                         </label>
                     </div>
                 </div>
@@ -252,6 +252,9 @@
                         </div>
                         <div class="inputContainer">
                             <input is="emby-input" type="number" min="20" max="5000" id="txtMaxHistoryJobs" label="任务历史保留数量" />
+                        </div>
+                        <div class="inputContainer">
+                            <input is="emby-input" type="number" min="1" max="10" id="txtTaskConcurrency" label="任务并发数量" />
                         </div>
                     </div>
                 </div>
@@ -307,7 +310,6 @@
                 <div class="ai-about-links">
                     <span>仓库：</span>
                     <a is="emby-linkbutton" class="button-link emby-button" href="https://github.com/zcq100/emby-ai-subtitle" target="_blank" rel="noopener">GitHub</a>
-                    <a is="emby-linkbutton" class="button-link emby-button" href="https://git.r1a.co:5000/zcq100/emby-ai-subtitle" target="_blank" rel="noopener">Gitea</a>
                 </div>
             </div>
             <div class="ai-card">

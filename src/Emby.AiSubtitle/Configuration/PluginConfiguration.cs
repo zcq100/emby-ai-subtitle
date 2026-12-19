@@ -7,7 +7,6 @@ namespace Emby.AiSubtitle.Configuration
     /// </summary>
     public class PluginConfiguration : BasePluginConfiguration
     {
-        public const string DefaultExtraPrompt = "译文口语化，不要留句尾句号。";
 
         /// <summary>
         /// OpenAI 兼容服务的端点，例如 https://api.openai.com/v1，
@@ -33,7 +32,7 @@ namespace Emby.AiSubtitle.Configuration
         /// <summary>
         /// 附加给模型的翻译要求（可选）。
         /// </summary>
-        public string ExtraPrompt { get; set; } = DefaultExtraPrompt;
+        public string ExtraPrompt { get; set; } = string.Empty;
 
         /// <summary>
         /// 每次请求最多翻译多少条字幕。

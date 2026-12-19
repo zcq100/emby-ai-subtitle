@@ -244,11 +244,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view._aiModelsKey = null;
         setModelStatus(view, '', false);
         setSelectValue(view.querySelector('#selDefaultTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
-        view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '译文口语化，不要留句尾句号。';
+        view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '';
         view.querySelector('#txtBatchSize').value = config.BatchSize || 40;
         view.querySelector('#txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
         view.querySelector('#txtMaxHistoryJobs').value = config.MaxHistoryJobs || 500;
+        view.querySelector('#txtTaskConcurrency').value = config.TaskConcurrency || 3;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
         view.querySelector('#chkAutoSkipFailed').checked = config.AutoTranslateSkipFailed !== false;
@@ -315,6 +316,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.MaxCharsPerRequest = intVal(view, '#txtMaxCharsPerRequest', 6000);
             config.TimeoutSeconds = intVal(view, '#txtTimeoutSeconds', 120);
             config.MaxHistoryJobs = Math.max(20, Math.min(5000, intVal(view, '#txtMaxHistoryJobs', 500)));
+            config.TaskConcurrency = Math.max(1, Math.min(10, intVal(view, '#txtTaskConcurrency', 3)));
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
             config.AutoTranslateSkipFailed = view.querySelector('#chkAutoSkipFailed').checked;

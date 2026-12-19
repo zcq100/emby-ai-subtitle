@@ -30,6 +30,8 @@ namespace Emby.AiSubtitle
 
         public TranslationManager Jobs { get; }
 
+        public IgnoreList IgnoreList { get; }
+
         private readonly ILogger _logger;
 
         public Plugin(
@@ -45,6 +47,8 @@ namespace Emby.AiSubtitle
             _logger = logManager != null ? logManager.GetLogger("AiSubtitle") : null;
             var jobsStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.jobs.json");
             Jobs = new TranslationManager(applicationHost, () => Configuration, _logger, jobsStoragePath);
+            var ignoreStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.ignored.json");
+            IgnoreList = new IgnoreList(ignoreStoragePath, _logger);
             _logger?.Info("AI 字幕插件已加载。");
         }
 

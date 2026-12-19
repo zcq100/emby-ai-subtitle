@@ -11,6 +11,7 @@
             .ai-card { border: 1px solid rgba(128,128,128,.22); border-radius: 12px; padding: 16px; margin-bottom: 14px; background: rgba(128,128,128,.05); }
             .ai-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
             .ai-toolbar .toggleContainer { margin: 0; }
+            .ai-toolbar .selectContainer { margin: 0; }
             .ai-toolbar .inputContainer { margin: 0; }
             .ai-status { font-size: 13px; margin: 10px 0 8px; min-height: 18px; word-break: break-all; }
             .ai-status.err { color: #e53935; }
@@ -30,6 +31,7 @@
             .ai-badge-ai { background: rgba(21,101,192,.16); color: #3b82f6; }
             .ai-badge-warn { background: rgba(245,124,0,.16); color: #f57c00; }
             .ai-badge-err { background: rgba(198,40,40,.16); color: #e53935; }
+            .ai-badge-ignored { background: rgba(128,128,128,.28); color: inherit; opacity: .85; }
             .ai-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
             .ai-item-actions .emby-button { min-width: 0; }
             .ai-select { min-width: 190px; max-width: 300px; }
@@ -103,15 +105,31 @@
         <div class="ai-tab-panel" data-tab-panel="manage">
             <div class="ai-card">
                 <div class="ai-toolbar">
-                    <div class="inputContainer" style="min-width:140px;flex:0 1 160px;">
-                        <input is="emby-input" type="text" id="txtTargetLanguage" label="目标语言" placeholder="zh-CN" />
+                    <div class="selectContainer" style="min-width:150px;flex:0 1 190px;">
+                        <select is="emby-select" id="selTargetLanguage" label="目标语言">
+                            <option value="zh-CN" selected>简体中文 (zh-CN)</option>
+                            <option value="zh-TW">繁体中文 (zh-TW)</option>
+                            <option value="en">English (en)</option>
+                            <option value="ja">日本語 (ja)</option>
+                            <option value="ko">한국어 (ko)</option>
+                            <option value="es">Español (es)</option>
+                            <option value="fr">Français (fr)</option>
+                            <option value="de">Deutsch (de)</option>
+                            <option value="ru">Русский (ru)</option>
+                            <option value="pt">Português (pt)</option>
+                            <option value="it">Italiano (it)</option>
+                        </select>
                     </div>
-                    <div class="inputContainer" style="min-width:200px;flex:1 1 260px;">
+                    <div class="inputContainer" style="min-width:200px;flex:1 1 240px;">
                         <input is="emby-input" type="text" id="txtSearch" label="搜索片名" />
                     </div>
                     <label class="toggleContainer">
                         <input is="emby-toggle" type="checkbox" id="chkOnlyMissing" checked="checked" />
                         <span>仅显示缺少目标语言字幕</span>
+                    </label>
+                    <label class="toggleContainer">
+                        <input is="emby-toggle" type="checkbox" id="chkShowIgnored" />
+                        <span>显示已忽略</span>
                     </label>
                     <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button"><span>查询</span></button>
                 </div>
@@ -150,8 +168,20 @@
                         <div class="selectContainer">
                             <select is="emby-select" id="selModel" label="模型 (Model)"></select>
                         </div>
-                        <div class="inputContainer">
-                            <input is="emby-input" type="text" id="txtDefaultTargetLanguage" label="默认目标语言" placeholder="zh-CN" />
+                        <div class="selectContainer">
+                            <select is="emby-select" id="selDefaultTargetLanguage" label="默认目标语言">
+                                <option value="zh-CN" selected>简体中文 (zh-CN)</option>
+                                <option value="zh-TW">繁体中文 (zh-TW)</option>
+                                <option value="en">English (en)</option>
+                                <option value="ja">日本語 (ja)</option>
+                                <option value="ko">한국어 (ko)</option>
+                                <option value="es">Español (es)</option>
+                                <option value="fr">Français (fr)</option>
+                                <option value="de">Deutsch (de)</option>
+                                <option value="ru">Русский (ru)</option>
+                                <option value="pt">Português (pt)</option>
+                                <option value="it">Italiano (it)</option>
+                            </select>
                         </div>
                         <button is="emby-button" type="button" id="btnRefreshModels" class="raised button-alt emby-button"><span>刷新模型</span></button>
                     </div>

@@ -11,6 +11,7 @@ namespace Emby.AiSubtitle.Services
         public bool? OnlyMissing { get; set; }
         public int? StartIndex { get; set; }
         public int? Limit { get; set; }
+        public bool? IncludeIgnored { get; set; }
     }
 
     public class ItemsResponse
@@ -132,5 +133,19 @@ namespace Emby.AiSubtitle.Services
         public string SourceLanguage { get; set; }
         public string Note { get; set; }
         public List<CompareCueInfo> Cues { get; set; } = new List<CompareCueInfo>();
+    }
+
+    [Route("/emby/AiSubtitle/Ignore", "POST")]
+    public class IgnoreRequest : IReturn<IgnoreResponse>
+    {
+        public string Key { get; set; }
+        public bool Ignore { get; set; }
+    }
+
+    public class IgnoreResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public List<string> Keys { get; set; } = new List<string>();
     }
 }

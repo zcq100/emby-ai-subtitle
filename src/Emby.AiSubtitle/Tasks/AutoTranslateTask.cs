@@ -40,12 +40,21 @@ namespace Emby.AiSubtitle.Tasks
             var maxItems = config.AutoTranslateMaxItems <= 0 ? 1 : config.AutoTranslateMaxItems;
 
             var inspector = new MediaInspector(plugin.Host, logger, plugin.IgnoreList);
-            var page = inspector.Query(targetLanguage, null, true, 0, maxItems);
+            var fetchLimit = Math.Min(200, Math.Max(maxItems * 10, 20));
+            var page = inspector.Query(targetLanguage, null, true, 0, fetchLimit);
             var candidates = new List<MediaItemInfo>();
+            var skipFailed = config.AutoTranslateSkipFailed;
+            var skipUntranslatable = config.AutoTranslateSkipUntranslatable;
             foreach (var item in page.Items)
             {
-                if (item.CanTranslate)
-                    candidates.Add(item);
+                if (candidates.Count >= maxItems)
+                    break;
+                if (skipUntranslatable && !item.CanTranslate)
+                    continue;
+                Guid itemGuid;
+                if (skipFailed && Guid.TryParse(item.Id, out itemGuid) && plugin.Jobs.HasFailedJob(itemGuid, targetLanguage))
+                    continue;
+                candidates.Add(item);
             }
 
             if (candidates.Count == 0)

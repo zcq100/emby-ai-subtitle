@@ -179,6 +179,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
+        view.querySelector('#chkAutoSkipFailed').checked = config.AutoTranslateSkipFailed !== false;
+        view.querySelector('#chkAutoSkipUntranslatable').checked = config.AutoTranslateSkipUntranslatable !== false;
     }
 
     function loadModels(view, force) {
@@ -242,6 +244,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.TimeoutSeconds = intVal(view, '#txtTimeoutSeconds', 120);
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
+            config.AutoTranslateSkipFailed = view.querySelector('#chkAutoSkipFailed').checked;
+            config.AutoTranslateSkipUntranslatable = view.querySelector('#chkAutoSkipUntranslatable').checked;
             return ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
                 view._aiSavedModel = config.Model;
                 setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage, 'zh-CN');

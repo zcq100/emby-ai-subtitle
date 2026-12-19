@@ -57,5 +57,15 @@ namespace Emby.AiSubtitle.Configuration
         /// 每次自动任务最多翻译多少个媒体条目。
         /// </summary>
         public int AutoTranslateMaxItems { get; set; } = 3;
+
+        /// <summary>
+        /// 自动任务跳过已有翻译失败记录的字幕，避免反复尝试消耗 token。
+        /// </summary>
+        public bool AutoTranslateSkipFailed { get; set; } = true;
+
+        /// <summary>
+        /// 自动任务跳过无法翻译的字幕（没有文本字幕，例如仅图形字幕）。
+        /// </summary>
+        public bool AutoTranslateSkipUntranslatable { get; set; } = true;
     }
 }

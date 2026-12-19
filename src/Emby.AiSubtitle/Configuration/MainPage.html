@@ -246,6 +246,20 @@
                             <input is="emby-input" type="number" min="1" max="50" id="txtAutoTranslateMaxItems" label="每次任务最多翻译数量" />
                         </div>
                     </div>
+                    <div class="ai-row" style="margin-top:12px;">
+                        <div style="display:flex;align-items:center;">
+                            <label class="toggleContainer">
+                                <input is="emby-toggle" type="checkbox" id="chkAutoSkipFailed" checked="checked" />
+                                <span>跳过翻译失败的字幕</span>
+                            </label>
+                        </div>
+                        <div style="display:flex;align-items:center;">
+                            <label class="toggleContainer">
+                                <input is="emby-toggle" type="checkbox" id="chkAutoSkipUntranslatable" checked="checked" />
+                                <span>跳过无法翻译的字幕</span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="ai-card">

@@ -190,8 +190,8 @@ namespace Emby.AiSubtitle.Subtitles
             {
                 new JsonObject { ["role"] = "user", ["content"] = "Connectivity test. Reply with OK." }
             };
-            var content = await SendChatAsync(options, messages, 0, 16, cancellationToken).ConfigureAwait(false);
-            return content;
+            var response = await SendChatAsync(options, messages, 0, 16, cancellationToken).ConfigureAwait(false);
+            return response.Content;
         }
 
         /// <summary>从 OpenAI 兼容服务的 /models 接口获取可用模型列表。</summary>
@@ -337,13 +337,15 @@ namespace Emby.AiSubtitle.Subtitles
             TranslationOptions options,
             Action<int, int> onProgress,
             CancellationToken cancellationToken,
-            Action<string> log = null)
+            Action<string> log = null,
+            Action<TokenUsage> onUsage = null)
         {
             if (document == null || document.Cues == null || document.Cues.Count == 0)
                 return;
 
             var total = document.Cues.Count;
             var completed = 0;
+            var usage = new TokenUsage();
             onProgress?.Invoke(0, total);
 
             var batch = new List<SubtitleCue>();
@@ -363,7 +365,7 @@ namespace Emby.AiSubtitle.Subtitles
                 if (batch.Count > 0 &&
                     (batch.Count >= options.BatchSize || batchChars + textLen > options.MaxCharsPerRequest))
                 {
-                    await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log).ConfigureAwait(false);
+                    await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log, usage, onUsage).ConfigureAwait(false);
                     completed += batch.Count;
                     onProgress?.Invoke(completed, total);
                     batch = new List<SubtitleCue>();
@@ -376,7 +378,7 @@ namespace Emby.AiSubtitle.Subtitles
 
             if (batch.Count > 0)
             {
-                await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log).ConfigureAwait(false);
+                await TranslateBatchWithRetryAsync(batch, options, cancellationToken, log, usage, onUsage).ConfigureAwait(false);
                 completed += batch.Count;
                 onProgress?.Invoke(completed, total);
             }
@@ -387,13 +389,13 @@ namespace Emby.AiSubtitle.Subtitles
             return !string.IsNullOrWhiteSpace(text) && LetterRegex.IsMatch(text);
         }
 
-        private async Task TranslateBatchWithRetryAsync(List<SubtitleCue> batch, TranslationOptions options, CancellationToken ct, Action<string> log)
+        private async Task TranslateBatchWithRetryAsync(List<SubtitleCue> batch, TranslationOptions options, CancellationToken ct, Action<string> log, TokenUsage usage, Action<TokenUsage> onUsage)
         {
             var remaining = batch.ToList();
             for (var round = 0; round < 3 && remaining.Count > 0; round++)
             {
                 log?.Invoke("发送翻译请求：" + remaining.Count + " 条字幕，共 " + remaining.Sum(c => (c.Text ?? string.Empty).Length) + " 字符");
-                var result = await RequestBatchTranslationAsync(remaining, options, ct, log).ConfigureAwait(false);
+                var result = await RequestBatchTranslationAsync(remaining, options, ct, log, usage, onUsage).ConfigureAwait(false);
                 var missing = new List<SubtitleCue>();
                 foreach (var cue in remaining)
                 {
@@ -423,7 +425,9 @@ namespace Emby.AiSubtitle.Subtitles
             List<SubtitleCue> cues,
             TranslationOptions options,
             CancellationToken ct,
-            Action<string> log)
+            Action<string> log,
+            TokenUsage usage,
+            Action<TokenUsage> onUsage)
         {
             var targetName = GetLanguagePromptName(options.TargetLanguage);
             var systemPrompt =
@@ -454,7 +458,21 @@ namespace Emby.AiSubtitle.Subtitles
                 new JsonObject { ["role"] = "user", ["content"] = inputArray.ToJsonString(JsonOptions) }
             };
 
-            var content = await SendChatAsync(options, messages, 0.2, 0, ct).ConfigureAwait(false);
+            var response = await SendChatAsync(options, messages, 0.2, 0, ct).ConfigureAwait(false);
+            if (response.Usage != null)
+            {
+                usage.PromptTokens += response.Usage.PromptTokens;
+                usage.CompletionTokens += response.Usage.CompletionTokens;
+                usage.TotalTokens += response.Usage.TotalTokens;
+                onUsage?.Invoke(new TokenUsage
+                {
+                    PromptTokens = usage.PromptTokens,
+                    CompletionTokens = usage.CompletionTokens,
+                    TotalTokens = usage.TotalTokens
+                });
+            }
+
+            var content = response.Content;
             var parsed = ParseTranslationResponse(content);
             if (parsed.Count == 0)
             {
@@ -462,11 +480,12 @@ namespace Emby.AiSubtitle.Subtitles
                 throw new TranslationException("AI 返回的内容无法解析为字幕翻译结果。");
             }
 
-            log?.Invoke("模型已返回 " + parsed.Count + " 条译文");
+            log?.Invoke("模型已返回 " + parsed.Count + " 条译文（输入 " + (response.Usage != null ? response.Usage.PromptTokens : 0) +
+                " / 输出 " + (response.Usage != null ? response.Usage.CompletionTokens : 0) + " tokens）");
             return parsed;
         }
 
-        private async Task<string> SendChatAsync(
+        private async Task<ChatCompletionResult> SendChatAsync(
             TranslationOptions options,
             JsonArray messages,
             double temperature,
@@ -506,7 +525,7 @@ namespace Emby.AiSubtitle.Subtitles
                             {
                                 var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                                 if (response.IsSuccessStatusCode)
-                                    return ExtractMessageContent(responseText);
+                                    return ParseChatResponse(responseText);
 
                                 var status = (int)response.StatusCode;
                                 var retryable = status == 429 || status >= 500;
@@ -538,7 +557,18 @@ namespace Emby.AiSubtitle.Subtitles
             throw lastError ?? new TranslationException("请求 AI 服务失败。");
         }
 
+        private class ChatCompletionResult
+        {
+            public string Content { get; set; }
+            public TokenUsage Usage { get; set; }
+        }
+
         public static string ExtractMessageContent(string responseText)
+        {
+            return ParseChatResponse(responseText).Content;
+        }
+
+        private static ChatCompletionResult ParseChatResponse(string responseText)
         {
             JsonDocument doc;
             try
@@ -583,11 +613,12 @@ namespace Emby.AiSubtitle.Subtitles
                     !message.TryGetProperty("content", out content))
                     throw new TranslationException("AI 服务响应中缺少 choices[0].message.content。");
 
+                string contentText;
                 if (content.ValueKind == JsonValueKind.String)
-                    return content.GetString();
-
-                // 兼容部分服务把 content 返回为分段数组
-                if (content.ValueKind == JsonValueKind.Array)
+                {
+                    contentText = content.GetString();
+                }
+                else if (content.ValueKind == JsonValueKind.Array)
                 {
                     var sb = new StringBuilder();
                     foreach (var part in content.EnumerateArray())
@@ -605,11 +636,42 @@ namespace Emby.AiSubtitle.Subtitles
                             sb.Append(part.GetString());
                         }
                     }
-                    return sb.ToString();
+                    contentText = sb.ToString();
+                }
+                else
+                {
+                    contentText = content.GetRawText();
                 }
 
-                return content.GetRawText();
+                var usage = new TokenUsage();
+                JsonElement usageElement;
+                if (root.TryGetProperty("usage", out usageElement) && usageElement.ValueKind == JsonValueKind.Object)
+                {
+                    usage.PromptTokens = GetUsageInt(usageElement, "prompt_tokens", "input_tokens");
+                    usage.CompletionTokens = GetUsageInt(usageElement, "completion_tokens", "output_tokens");
+                    usage.TotalTokens = GetUsageInt(usageElement, "total_tokens");
+                    if (usage.TotalTokens == 0)
+                        usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens;
+                }
+
+                return new ChatCompletionResult { Content = contentText, Usage = usage };
             }
+        }
+
+        private static int GetUsageInt(JsonElement usage, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                JsonElement value;
+                if (TryGetPropertyIgnoreCase(usage, name, out value))
+                {
+                    if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+                        return number;
+                    if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var longNumber))
+                        return (int)Math.Min(int.MaxValue, longNumber);
+                }
+            }
+            return 0;
         }
 
         public static Dictionary<int, string> ParseTranslationResponse(string content)

@@ -44,6 +44,41 @@
             .ai-model-row .inputContainer { flex: 1 1 160px; min-width: 140px; }
             .ai-prompt-label { display: block; width: 100%; }
             .ai-prompt-label textarea { width: 100%; box-sizing: border-box; }
+            .ai-job-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: rgba(128,128,128,.04); }
+            .ai-job-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+            .ai-job-title { font-weight: 600; word-break: break-all; flex: 1 1 200px; min-width: 140px; }
+            .ai-job-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+            .ai-status-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; background: rgba(128,128,128,.2); }
+            .ai-status-completed { background: rgba(46,125,50,.2); color: #43a047; }
+            .ai-status-failed { background: rgba(198,40,40,.2); color: #e53935; }
+            .ai-status-running { background: rgba(21,101,192,.22); color: #3b82f6; }
+            .ai-status-cancelled { background: rgba(128,128,128,.22); }
+            .ai-job-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 12px; opacity: .82; align-items: center; }
+            .ai-job-meta .ai-meta-item { white-space: nowrap; }
+            .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; word-break: break-all; }
+            .ai-job-log { margin: 10px 0 0; }
+            .ai-modal-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 20px; }
+            .ai-modal-overlay[hidden] { display: none !important; }
+            .ai-modal { width: 100%; max-width: 460px; max-height: 86vh; display: flex; flex-direction: column; background: #1f232b; color: #eceff1; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
+            .ai-modal-wide { max-width: 1040px; }
+            .ai-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.12); }
+            .ai-modal-title { font-weight: 600; font-size: 15px; word-break: break-all; }
+            .ai-modal-body { padding: 16px; overflow: auto; }
+            .ai-modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.12); }
+            .ai-compare-status { padding: 8px 16px 0; font-size: 12px; color: #f0b95e; word-break: break-all; }
+            .ai-compare-status.err { color: #ef5350; }
+            .ai-compare-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 10px 16px 8px; font-size: 12px; opacity: .7; border-bottom: 1px solid rgba(255,255,255,.12); }
+            .ai-compare-body { overflow: auto; padding: 4px 16px 16px; flex: 1; min-height: 120px; }
+            .ai-compare-row { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+            .ai-compare-time { font-size: 11px; opacity: .55; margin-bottom: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+            .ai-compare-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+            .ai-compare-cell { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.55; }
+            .ai-compare-source { opacity: .78; }
+            .ai-compare-empty { padding: 24px; text-align: center; opacity: .65; }
+            @media (max-width: 640px) {
+                .ai-compare-cols { grid-template-columns: 1fr; gap: 6px; }
+                .ai-compare-labels { display: none; }
+            }
         </style>
 
         <div class="ai-tabs" role="tablist">
@@ -149,6 +184,37 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <div class="ai-modal-overlay" id="deleteModal" hidden>
+        <div class="ai-modal">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title">删除任务记录</div>
+            </div>
+            <div class="ai-modal-body">
+                <div id="deleteModalText"></div>
+                <label class="toggleContainer" id="deleteSubtitleWrap" style="margin-top:14px;">
+                    <input is="emby-toggle" type="checkbox" id="chkDeleteSubtitle" />
+                    <span>同时删除已生成的 AI 字幕文件</span>
+                </label>
+            </div>
+            <div class="ai-modal-footer">
+                <button is="emby-button" type="button" id="btnDeleteCancel" class="raised button-alt emby-button"><span>取消</span></button>
+                <button is="emby-button" type="button" id="btnDeleteConfirm" class="raised button-submit emby-button"><span>删除</span></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ai-modal-overlay" id="compareModal" hidden>
+        <div class="ai-modal ai-modal-wide">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title" id="compareTitle">字幕对比</div>
+                <button is="emby-button" type="button" id="btnCompareClose" class="raised button-alt emby-button"><span>关闭</span></button>
+            </div>
+            <div id="compareStatus" class="ai-compare-status" hidden></div>
+            <div class="ai-compare-labels"><div>源字幕</div><div>AI 翻译</div></div>
+            <div class="ai-compare-body" id="compareBody"></div>
         </div>
     </div>
 </div>

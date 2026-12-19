@@ -33,6 +33,9 @@ namespace Emby.AiSubtitle.Services
         public int TranslatedCues { get; set; }
         public string Error { get; set; }
         public string OutputPath { get; set; }
+        public int PromptTokens { get; set; }
+        public int CompletionTokens { get; set; }
+        public int TotalTokens { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? StartedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
@@ -246,7 +249,13 @@ namespace Emby.AiSubtitle.Services
                         job.TotalCues = total;
                     },
                     ct,
-                    message => job.AddLog(message)).ConfigureAwait(false);
+                    message => job.AddLog(message),
+                    usage =>
+                    {
+                        job.PromptTokens = usage.PromptTokens;
+                        job.CompletionTokens = usage.CompletionTokens;
+                        job.TotalTokens = usage.TotalTokens;
+                    }).ConfigureAwait(false);
 
                 var srt = SubtitleParser.ToSrt(document);
                 var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc);
@@ -290,6 +299,173 @@ namespace Emby.AiSubtitle.Services
                 if (cts != null)
                     cts.Dispose();
             }
+        }
+
+        public DeleteJobResponse DeleteJob(string id, bool deleteSubtitle)
+        {
+            var job = GetJob(id);
+            if (job == null)
+                return new DeleteJobResponse { Success = false, Error = "任务不存在或已删除。" };
+            if (job.Status == "queued" || job.Status == "running")
+                return new DeleteJobResponse { Success = false, Error = "任务正在进行中，请先取消后再删除。" };
+
+            var deleted = false;
+            if (deleteSubtitle && !string.IsNullOrWhiteSpace(job.OutputPath) && File.Exists(job.OutputPath))
+            {
+                File.Delete(job.OutputPath);
+                deleted = true;
+                var itemId = job.ItemId;
+                var outputPath = job.OutputPath;
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        Guid itemGuid;
+                        if (!Guid.TryParse(itemId, out itemGuid))
+                            return;
+                        var item = _host.Resolve<ILibraryManager>().GetItemById(itemGuid);
+                        if (item != null)
+                            await TryRefreshItemAsync(item, outputPath, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // 删除字幕后的刷新失败不影响任务删除结果
+                    }
+                });
+            }
+
+            TranslationJob removed;
+            _jobs.TryRemove(id, out removed);
+            return new DeleteJobResponse { Success = true, SubtitleDeleted = deleted };
+        }
+
+        public async Task<CompareResponse> GetComparisonAsync(string id, CancellationToken ct)
+        {
+            var job = GetJob(id);
+            if (job == null)
+                return new CompareResponse { Success = false, Error = "任务不存在或已删除。" };
+
+            Guid itemGuid;
+            if (!Guid.TryParse(job.ItemId, out itemGuid))
+                return new CompareResponse { Success = false, Error = "无效的媒体条目 ID。" };
+
+            var item = _host.Resolve<ILibraryManager>().GetItemById(itemGuid);
+            if (item == null)
+                return new CompareResponse { Success = false, Error = "媒体条目不存在，可能已被移除。" };
+
+            var loc = _host.TryResolve<ILocalizationManager>();
+            var subtitleEncoder = _host.TryResolve<ISubtitleEncoder>();
+            var sources = GetMediaSources(item);
+            var source = sources.FirstOrDefault();
+            if (source == null)
+                return new CompareResponse { Success = false, Error = "该媒体没有可用的媒体源。" };
+
+            var stream = SubtitleExtractor.PickSourceStream(source, job.TargetLanguage, loc, job.SourceStreamIndex);
+            if (stream == null)
+                return new CompareResponse { Success = false, Error = "找不到源字幕流。" };
+
+            var response = new CompareResponse
+            {
+                Success = true,
+                ItemName = job.SeriesName != null ? job.SeriesName + " - " + job.ItemName : job.ItemName,
+                TargetLanguage = job.TargetLanguage,
+                SourceLanguage = job.SourceLanguage ?? stream.Language
+            };
+
+            var notes = new List<string>();
+            SubtitleDocument sourceDoc = null;
+            try
+            {
+                var sourceText = await SubtitleExtractor.ExtractAsync(item, source, stream, subtitleEncoder, _logger, ct).ConfigureAwait(false);
+                var parsed = SubtitleParser.Parse(sourceText, stream.IsExternal ? stream.Path : null);
+                if (parsed.Cues.Count > 0)
+                    sourceDoc = parsed;
+                else
+                    notes.Add("源字幕内容解析为空");
+            }
+            catch (Exception ex)
+            {
+                notes.Add("读取源字幕失败: " + ex.Message);
+            }
+
+            SubtitleDocument targetDoc = null;
+            if (!string.IsNullOrWhiteSpace(job.OutputPath) && File.Exists(job.OutputPath))
+            {
+                try
+                {
+                    var targetText = TextEncodingHelper.Decode(File.ReadAllBytes(job.OutputPath));
+                    var parsed = SubtitleParser.Parse(targetText, ".srt");
+                    if (parsed.Cues.Count > 0)
+                        targetDoc = parsed;
+                }
+                catch (Exception ex)
+                {
+                    notes.Add("读取 AI 字幕失败: " + ex.Message);
+                }
+            }
+            else
+            {
+                notes.Add("任务尚无已生成的 AI 字幕");
+            }
+
+            var cues = new List<CompareCueInfo>();
+            if (targetDoc != null && targetDoc.Cues.Count > 0)
+            {
+                var sourceByTiming = new Dictionary<string, Queue<SubtitleCue>>(StringComparer.Ordinal);
+                if (sourceDoc != null)
+                {
+                    foreach (var sc in sourceDoc.Cues)
+                    {
+                        var key = SubtitleTime.NormalizeTiming(sc.Timing);
+                        Queue<SubtitleCue> queue;
+                        if (!sourceByTiming.TryGetValue(key, out queue))
+                        {
+                            queue = new Queue<SubtitleCue>();
+                            sourceByTiming[key] = queue;
+                        }
+                        queue.Enqueue(sc);
+                    }
+                }
+
+                for (var i = 0; i < targetDoc.Cues.Count && cues.Count < 5000; i++)
+                {
+                    var tc = targetDoc.Cues[i];
+                    var timing = SubtitleTime.NormalizeTiming(tc.Timing);
+                    var sourceText = string.Empty;
+                    if (sourceDoc != null && sourceDoc.Cues.Count > 0)
+                    {
+                        Queue<SubtitleCue> queue;
+                        if (sourceByTiming.TryGetValue(timing, out queue) && queue.Count > 0)
+                            sourceText = queue.Dequeue().Text;
+                        else if (i < sourceDoc.Cues.Count)
+                            sourceText = sourceDoc.Cues[i].Text;
+                    }
+
+                    cues.Add(new CompareCueInfo
+                    {
+                        Timing = timing,
+                        Source = sourceText,
+                        Translation = tc.Text
+                    });
+                }
+            }
+            else if (sourceDoc != null)
+            {
+                foreach (var sc in sourceDoc.Cues)
+                {
+                    if (cues.Count >= 5000) break;
+                    cues.Add(new CompareCueInfo
+                    {
+                        Timing = SubtitleTime.NormalizeTiming(sc.Timing),
+                        Source = sc.Text,
+                        Translation = string.Empty
+                    });
+                }
+            }
+
+            response.Cues = cues;
+            response.Note = notes.Count > 0 ? string.Join("；", notes) : null;
+            return response;
         }
 
         private List<MediaBrowser.Model.Dto.MediaSourceInfo> GetMediaSources(BaseItem item)

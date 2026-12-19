@@ -397,24 +397,30 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         if (badge) badge.textContent = active > 0 ? String(active) : '';
     }
 
+    function formatDateTime(value) {
+        if (!value) return '-';
+        var d = new Date(value);
+        if (isNaN(d.getTime())) return String(value);
+        function p(n) { return String(n).padStart(2, '0'); }
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+            p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function formatNumber(n) {
+        n = Number(n || 0);
+        return n.toLocaleString('en-US');
+    }
+
     function renderJobs(view, data) {
         var container = view.querySelector('#jobsContainer');
         var jobs = (data && data.Jobs) || [];
+        view._aiLastJobs = jobs;
         if (!jobs.length) {
             container.innerHTML = '<div class="ai-empty">暂无翻译任务。在“翻译管理”中选择影片并点击“AI 翻译”即可创建任务。</div>';
             return;
         }
 
-        var html = '<div style="overflow-x:auto;"><table class="ai-jobs-table">' +
-            '<thead><tr>' +
-            '<th>媒体</th>' +
-            '<th>目标语言</th>' +
-            '<th>状态</th>' +
-            '<th>进度</th>' +
-            '<th style="min-width:180px;">结果 / 说明</th>' +
-            '<th></th>' +
-            '</tr></thead><tbody>';
-
+        var html = '';
         jobs.forEach(function (job) {
             var name = job.SeriesName ? (job.SeriesName + ' - ' + job.ItemName) : job.ItemName;
             var percent = 0;
@@ -424,36 +430,55 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 percent = 100;
             }
             var status = statusNames[job.Status] || job.Status || '';
+            var statusClass = job.Status === 'completed' ? 'ai-status-completed'
+                : job.Status === 'failed' ? 'ai-status-failed'
+                : (job.Status === 'running' || job.Status === 'queued') ? 'ai-status-running'
+                : 'ai-status-cancelled';
             var detail = '';
-            if (job.Status === 'running') {
-                detail = (job.TranslatedCues || 0) + ' / ' + (job.TotalCues || 0) + ' 条 (' + percent + '%)';
-            } else if (job.Status === 'failed') {
-                detail = job.Error || '';
-            } else if (job.Status === 'completed') {
-                detail = job.OutputPath || '';
-            }
-            var cancelBtn = (job.Status === 'queued' || job.Status === 'running')
-                ? '<button type="button" class="ai-cancel-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;">取消</button>'
-                : '';
+            if (job.Status === 'failed') detail = job.Error || '';
+            else if (job.Status === 'completed') detail = job.OutputPath || '';
+
+            var active = job.Status === 'queued' || job.Status === 'running';
             var logOpen = !!(view._aiOpenJobLogs && view._aiOpenJobLogs[job.Id]);
             var logLabel = job.Status === 'failed'
                 ? (logOpen ? '隐藏错误信息' : '查看错误信息')
                 : (logOpen ? '隐藏日志' : '查看日志');
-            var logBtn = '<button type="button" class="ai-log-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;margin-right:6px;">' + logLabel + '</button>';
-            html += '<tr>' +
-                '<td style="word-break:break-all;">' + esc(name || '') + '</td>' +
-                '<td>' + esc(job.TargetLanguage || '') + '</td>' +
-                '<td>' + esc(status) + '</td>' +
-                '<td><progress class="ai-progress" max="100" value="' + percent + '"></progress> ' + percent + '%</td>' +
-                '<td style="word-break:break-all;">' + esc(detail) + '</td>' +
-                '<td style="white-space:nowrap;">' + logBtn + cancelBtn + '</td>' +
-                '</tr>';
+
+            var actions = '<button type="button" class="ai-view-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;">查看</button>' +
+                '<button type="button" class="ai-log-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;">' + logLabel + '</button>';
+            if (active) {
+                actions += '<button type="button" class="ai-cancel-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;">取消</button>';
+            }
+            actions += '<button type="button" class="ai-delete-btn emby-button" data-job-id="' + esc(job.Id) + '" style="padding:2px 10px;"' +
+                (active ? ' disabled="disabled" title="任务进行中，取消后可删除"' : '') + '>删除</button>';
+
+            var progressHtml = '';
+            if (job.TotalCues > 0 || active || job.Status === 'completed') {
+                progressHtml = '<span class="ai-meta-item">进度：<progress class="ai-progress" max="100" value="' + percent + '"></progress> ' +
+                    percent + '%（' + (job.TranslatedCues || 0) + '/' + (job.TotalCues || 0) + '）</span>';
+            }
+
+            html += '<div class="ai-job-item" data-job-id="' + esc(job.Id) + '">' +
+                '<div class="ai-job-head">' +
+                '<div class="ai-job-title">' + esc(name || '') + '</div>' +
+                '<span class="ai-status-badge ' + statusClass + '">' + esc(status) + '</span>' +
+                '<div class="ai-job-actions">' + actions + '</div>' +
+                '</div>' +
+                '<div class="ai-job-meta">' +
+                '<span class="ai-meta-item">开始时间：' + esc(formatDateTime(job.StartedAt || job.CreatedAt)) + '</span>' +
+                '<span class="ai-meta-item">目标语言：' + esc(job.TargetLanguage || '-') + '</span>' +
+                '<span class="ai-meta-item">Tokens：输入 ' + formatNumber(job.PromptTokens) + ' / 输出 ' + formatNumber(job.CompletionTokens) + ' / 共计 ' + formatNumber(job.TotalTokens) + '</span>' +
+                progressHtml +
+                '</div>';
+            if (detail) {
+                html += '<div class="ai-job-detail">' + esc(detail) + '</div>';
+            }
             if (logOpen) {
                 var logLines = (job.Log && job.Log.length) ? job.Log.join('\n') : ((job.Error ? job.Error : '') || '暂无日志');
-                html += '<tr class="ai-job-log-row"><td colspan="6"><pre class="ai-job-log">' + esc(logLines) + '</pre></td></tr>';
+                html += '<pre class="ai-job-log">' + esc(logLines) + '</pre>';
             }
+            html += '</div>';
         });
-        html += '</tbody></table></div>';
         container.innerHTML = html;
     }
 
@@ -496,6 +521,68 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     // ---------- 视图 ----------
 
+    function openDeleteModal(view, jobId) {
+        var jobs = view._aiLastJobs || [];
+        var job = jobs.filter(function (j) { return j.Id === jobId; })[0];
+        if (!job) return;
+        var name = job.SeriesName ? (job.SeriesName + ' - ' + job.ItemName) : job.ItemName;
+        view._aiDeleteJobId = jobId;
+        view.querySelector('#deleteModalText').textContent = '确定删除任务「' + (name || '') + '」的记录吗？';
+        var wrap = view.querySelector('#deleteSubtitleWrap');
+        var hasOutput = !!(job.OutputPath && job.Status === 'completed');
+        wrap.hidden = !hasOutput;
+        view.querySelector('#chkDeleteSubtitle').checked = false;
+        view.querySelector('#deleteModal').hidden = false;
+    }
+
+    function openCompareModal(view, jobId) {
+        var modal = view.querySelector('#compareModal');
+        var title = view.querySelector('#compareTitle');
+        var status = view.querySelector('#compareStatus');
+        var body = view.querySelector('#compareBody');
+        modal.hidden = false;
+        title.textContent = '字幕对比';
+        status.hidden = false;
+        status.className = 'ai-compare-status';
+        status.textContent = '正在加载字幕对比...';
+        body.innerHTML = '';
+        aiApi('POST', 'AiSubtitle/Compare', { JobId: jobId }).then(function (res) {
+            if (!res || !res.Success) {
+                status.className = 'ai-compare-status err';
+                status.textContent = '加载失败：' + ((res && res.Error) || '未知错误');
+                return;
+            }
+            title.textContent = (res.ItemName || '') + '（源字幕 ' + (res.SourceLanguage || '未知') + ' → ' + (res.TargetLanguage || '') + '）';
+            if (res.Note) {
+                status.hidden = false;
+                status.className = 'ai-compare-status';
+                status.textContent = res.Note;
+            } else {
+                status.hidden = true;
+                status.textContent = '';
+            }
+            var cues = res.Cues || [];
+            if (!cues.length) {
+                body.innerHTML = '<div class="ai-compare-empty">没有可显示的字幕。</div>';
+                return;
+            }
+            var html = '';
+            cues.forEach(function (cue) {
+                html += '<div class="ai-compare-row">' +
+                    '<div class="ai-compare-time">' + esc(cue.Timing || '') + '</div>' +
+                    '<div class="ai-compare-cols">' +
+                    '<div class="ai-compare-cell ai-compare-source">' + esc(cue.Source || '') + '</div>' +
+                    '<div class="ai-compare-cell">' + esc(cue.Translation || '') + '</div>' +
+                    '</div>' +
+                    '</div>';
+            });
+            body.innerHTML = html;
+        }, function (err) {
+            status.className = 'ai-compare-status err';
+            status.textContent = '加载失败：' + (err && err.message ? err.message : err);
+        });
+    }
+
     function View(view, params) {
         BaseView.apply(this, arguments);
 
@@ -533,6 +620,19 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 return;
             }
 
+            var viewBtn = e.target.closest ? e.target.closest('.ai-view-btn') : null;
+            if (viewBtn) {
+                openCompareModal(view, viewBtn.getAttribute('data-job-id'));
+                return;
+            }
+
+            var deleteBtn = e.target.closest ? e.target.closest('.ai-delete-btn') : null;
+            if (deleteBtn) {
+                if (deleteBtn.disabled) return;
+                openDeleteModal(view, deleteBtn.getAttribute('data-job-id'));
+                return;
+            }
+
             var btn = e.target.closest ? e.target.closest('.ai-cancel-btn') : null;
             if (!btn) return;
             var jobId = btn.getAttribute('data-job-id');
@@ -544,6 +644,38 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             });
         });
 
+        var deleteModal = view.querySelector('#deleteModal');
+        var compareModal = view.querySelector('#compareModal');
+        view.querySelector('#btnDeleteCancel').addEventListener('click', function () {
+            deleteModal.hidden = true;
+        });
+        deleteModal.addEventListener('click', function (e) {
+            if (e.target === deleteModal) deleteModal.hidden = true;
+        });
+        view.querySelector('#btnDeleteConfirm').addEventListener('click', function () {
+            var jobId = view._aiDeleteJobId;
+            if (!jobId) return;
+            var checkbox = view.querySelector('#chkDeleteSubtitle');
+            var deleteSubtitle = !view.querySelector('#deleteSubtitleWrap').hidden && checkbox.checked;
+            aiApi('POST', 'AiSubtitle/DeleteJob', { JobId: jobId, DeleteSubtitle: deleteSubtitle }).then(function (res) {
+                if (res && res.Success) {
+                    deleteModal.hidden = true;
+                    view._aiDeleteJobId = null;
+                    loadJobs(view);
+                } else {
+                    view.querySelector('#deleteModalText').textContent = '删除失败：' + ((res && res.Error) || '未知错误');
+                }
+            }, function (err) {
+                view.querySelector('#deleteModalText').textContent = '删除失败：' + (err && err.message ? err.message : err);
+            });
+        });
+
+        view.querySelector('#btnCompareClose').addEventListener('click', function () {
+            compareModal.hidden = true;
+        });
+        compareModal.addEventListener('click', function (e) {
+            if (e.target === compareModal) compareModal.hidden = true;
+        });
         view.querySelector('#btnTest').addEventListener('click', function () {
             setTestResult(view, true, '正在测试连接...');
             aiApi('POST', 'AiSubtitle/Test', {

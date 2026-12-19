@@ -23,6 +23,14 @@ namespace Emby.AiSubtitle.Configuration
         /// 模型名称。
         /// </summary>
         public string Model { get; set; } = "gpt-4o-mini";
+        /// <summary>计划任务专用端点，留空时继承全局端点。</summary>
+        public string AutoTranslateEndpoint { get; set; } = string.Empty;
+
+        /// <summary>计划任务专用 API Key，留空时继承全局 API Key。</summary>
+        public string AutoTranslateApiKey { get; set; } = string.Empty;
+
+        /// <summary>计划任务专用模型，留空时继承全局模型。</summary>
+        public string AutoTranslateModel { get; set; } = string.Empty;
 
         /// <summary>
         /// 默认目标语言，如 zh-CN、zh-TW、en、ja。

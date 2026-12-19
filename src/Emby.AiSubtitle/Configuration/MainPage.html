@@ -292,6 +292,16 @@
 
                 <div class="ai-card">
                     <div class="ai-section-title">翻译设置</div>
+                    <div class="ai-field-hint">计划任务可以使用独立的本地模型。以下字段留空时，自动继承上方的全局服务配置。</div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="url" id="txtAutoTranslateEndpoint" label="计划任务服务端点（可选）" placeholder="留空则使用全局端点" />
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="password" id="txtAutoTranslateApiKey" label="计划任务 API Key（可选）" autocomplete="off" placeholder="本地服务通常无需填写" />
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="txtAutoTranslateModel" label="计划任务模型（可选）" placeholder="留空则使用全局模型" />
+                    </div>
                     <div class="ai-setting-row">
                         <label class="toggleContainer">
                             <input is="emby-toggle" type="checkbox" id="chkAutoTranslateMissing" />

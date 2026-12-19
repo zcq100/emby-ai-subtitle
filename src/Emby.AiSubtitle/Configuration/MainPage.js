@@ -255,6 +255,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view.querySelector('#txtTaskConcurrency').value = config.TaskConcurrency || 3;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
+        view.querySelector('#txtAutoTranslateEndpoint').value = config.AutoTranslateEndpoint || '';
+        view.querySelector('#txtAutoTranslateApiKey').value = config.AutoTranslateApiKey || '';
+        view.querySelector('#txtAutoTranslateModel').value = config.AutoTranslateModel || '';
         view.querySelector('#chkAutoSkipFailed').checked = config.AutoTranslateSkipFailed !== false;
         view.querySelector('#chkAutoSkipUntranslatable').checked = config.AutoTranslateSkipUntranslatable !== false;
         view.querySelector('#chkAutoTranslateOnPlayback').checked = !!config.AutoTranslateOnPlayback;
@@ -324,6 +327,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.TaskConcurrency = Math.max(1, Math.min(10, intVal(view, '#txtTaskConcurrency', 3)));
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
+            config.AutoTranslateEndpoint = val(view, '#txtAutoTranslateEndpoint').trim();
+            config.AutoTranslateApiKey = val(view, '#txtAutoTranslateApiKey');
+            config.AutoTranslateModel = val(view, '#txtAutoTranslateModel').trim();
             config.AutoTranslateSkipFailed = view.querySelector('#chkAutoSkipFailed').checked;
             config.AutoTranslateSkipUntranslatable = view.querySelector('#chkAutoSkipUntranslatable').checked;
             config.AutoTranslateOnPlayback = view.querySelector('#chkAutoTranslateOnPlayback').checked;

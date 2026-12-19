@@ -14,6 +14,23 @@ namespace Emby.AiSubtitle.Tasks
     /// </summary>
     public class AutoTranslateTask : IScheduledTask
     {
+        internal sealed class AutoServiceSettings
+        {
+            public string Endpoint { get; set; }
+            public string ApiKey { get; set; }
+            public string Model { get; set; }
+        }
+
+        internal static AutoServiceSettings ResolveService(Emby.AiSubtitle.Configuration.PluginConfiguration config)
+        {
+            return new AutoServiceSettings
+            {
+                Endpoint = string.IsNullOrWhiteSpace(config.AutoTranslateEndpoint) ? config.Endpoint : config.AutoTranslateEndpoint.Trim(),
+                ApiKey = string.IsNullOrWhiteSpace(config.AutoTranslateApiKey) ? config.ApiKey : config.AutoTranslateApiKey,
+                Model = string.IsNullOrWhiteSpace(config.AutoTranslateModel) ? config.Model : config.AutoTranslateModel.Trim()
+            };
+        }
+
         internal static List<MediaItemInfo> SelectCandidates(IEnumerable<MediaItemInfo> items, int maxItems, bool skipFailed, Func<MediaItemInfo, bool> failed, bool skipUntranslatable = true)
         {
             var result = new List<MediaItemInfo>();
@@ -46,7 +63,10 @@ namespace Emby.AiSubtitle.Tasks
                 return;
 
             var logger = plugin.Host.TryResolve<ILogManager>()?.GetLogger("AiSubtitle");
-            if (!AiServiceHealth.IsConfigured(config))
+            var autoService = ResolveService(config);
+            var autoEndpoint = autoService.Endpoint;
+            var autoModel = autoService.Model;
+            if (string.IsNullOrWhiteSpace(autoEndpoint) || string.IsNullOrWhiteSpace(autoModel))
             {
                 logger?.Warn("AI Subtitle 自动任务: 尚未配置服务端点或模型，已跳过");
                 return;
@@ -55,6 +75,9 @@ namespace Emby.AiSubtitle.Tasks
             var maxItems = config.AutoTranslateMaxItems <= 0 ? 1 : config.AutoTranslateMaxItems;
 
             var healthOptions = Subtitles.TranslationOptions.FromConfiguration(config);
+            healthOptions.Endpoint = autoEndpoint;
+            healthOptions.Model = autoModel;
+            healthOptions.ApiKey = autoService.ApiKey;
             if (!await AiServiceHealth.IsAvailableAsync(healthOptions, logger, cancellationToken).ConfigureAwait(false))
                 return;
 
@@ -98,7 +121,7 @@ namespace Emby.AiSubtitle.Tasks
                     var item = plugin.Host.Resolve<MediaBrowser.Controller.Library.ILibraryManager>().GetItemById(itemGuid);
                     if (item == null)
                         continue;
-                    var job = await plugin.Jobs.TranslateAsync(item, targetLanguage, null, cancellationToken).ConfigureAwait(false);
+                    var job = await plugin.Jobs.TranslateAsync(item, targetLanguage, null, cancellationToken, autoEndpoint, autoModel).ConfigureAwait(false);
                     if (job.Status == "failed")
                         logger?.Warn("AI Subtitle 自动任务: {0} 翻译失败: {1}", info.Name, job.Error);
                 }

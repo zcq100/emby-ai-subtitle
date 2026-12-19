@@ -36,6 +36,8 @@ namespace Emby.AiSubtitle.Services
         public string Error { get; set; }
         public string OutputPath { get; set; }
         public string OutputSha256 { get; set; }
+        public string ServiceEndpoint { get; set; }
+        public string ServiceModel { get; set; }
         public int PromptTokens { get; set; }
         public int CompletionTokens { get; set; }
         public int TotalTokens { get; set; }
@@ -258,13 +260,20 @@ namespace Emby.AiSubtitle.Services
 
         public TranslationJob Enqueue(BaseItem item, string targetLanguage, int? sourceStreamIndex)
         {
+            return Enqueue(item, targetLanguage, sourceStreamIndex, null, null);
+        }
+
+        public TranslationJob Enqueue(BaseItem item, string targetLanguage, int? sourceStreamIndex, string endpoint, string model)
+        {
             if (item == null)
                 throw new TranslationException("找不到媒体条目。");
 
             var config = _configProvider();
-            if (string.IsNullOrWhiteSpace(config.Endpoint))
+            endpoint = string.IsNullOrWhiteSpace(endpoint) ? config.Endpoint : endpoint.Trim();
+            model = string.IsNullOrWhiteSpace(model) ? config.Model : model.Trim();
+            if (string.IsNullOrWhiteSpace(endpoint))
                 throw new TranslationException("尚未配置 AI 服务端点，请先在插件设置中填写 Endpoint。");
-            if (string.IsNullOrWhiteSpace(config.Model))
+            if (string.IsNullOrWhiteSpace(model))
                 throw new TranslationException("尚未配置模型名称，请先在插件设置中填写 Model。");
 
             var language = string.IsNullOrWhiteSpace(targetLanguage)
@@ -295,6 +304,8 @@ namespace Emby.AiSubtitle.Services
                     SeriesName = (item as MediaBrowser.Controller.Entities.TV.Episode)?.SeriesName,
                     TargetLanguage = language,
                     SourceStreamIndex = sourceStreamIndex,
+                    ServiceEndpoint = endpoint,
+                    ServiceModel = model,
                     Status = "queued",
                     CreatedAt = DateTime.UtcNow
                 };
@@ -315,9 +326,14 @@ namespace Emby.AiSubtitle.Services
         }
 
         /// <summary>供计划任务使用：同步等待翻译完成。</summary>
-        public async Task<TranslationJob> TranslateAsync(BaseItem item, string targetLanguage, int? sourceStreamIndex, CancellationToken ct)
+        public Task<TranslationJob> TranslateAsync(BaseItem item, string targetLanguage, int? sourceStreamIndex, CancellationToken ct)
         {
-            var job = Enqueue(item, targetLanguage, sourceStreamIndex);
+            return TranslateAsync(item, targetLanguage, sourceStreamIndex, ct, null, null);
+        }
+
+        public async Task<TranslationJob> TranslateAsync(BaseItem item, string targetLanguage, int? sourceStreamIndex, CancellationToken ct, string endpoint, string model)
+        {
+            var job = Enqueue(item, targetLanguage, sourceStreamIndex, endpoint, model);
             try
             {
                 while (!ct.IsCancellationRequested)
@@ -425,6 +441,13 @@ namespace Emby.AiSubtitle.Services
                 job.TotalCues = document.Cues.Count;
 
                 var options = TranslationOptions.FromConfiguration(_configProvider());
+                if (!string.IsNullOrWhiteSpace(job.ServiceEndpoint)) options.Endpoint = job.ServiceEndpoint;
+                if (!string.IsNullOrWhiteSpace(job.ServiceModel)) options.Model = job.ServiceModel;
+                var currentConfig = _configProvider();
+                if (currentConfig != null && !string.IsNullOrWhiteSpace(currentConfig.AutoTranslateEndpoint) &&
+                    string.Equals(currentConfig.AutoTranslateEndpoint.Trim(), job.ServiceEndpoint, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(currentConfig.AutoTranslateApiKey))
+                    options.ApiKey = currentConfig.AutoTranslateApiKey;
                 options.TargetLanguage = job.TargetLanguage;
                 job.AddLog("调用模型 " + options.Model + "，端点 " + SubtitleTranslator.GetBaseEndpoint(options.Endpoint));
 

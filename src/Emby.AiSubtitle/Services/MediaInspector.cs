@@ -228,7 +228,7 @@ namespace Emby.AiSubtitle.Services
             if (source?.MediaStreams == null)
                 return info;
 
-            var targetIsChinese = LanguageHelper.GetBaseLanguage(targetLanguage, loc) == "zh";
+            var targetIsChinese = LanguageHelper.IsChineseLanguage(targetLanguage, loc);
             foreach (var stream in source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle))
             {
                 // 目标语言为中文时，过滤掉带 Chinese 标签的字幕流，并视为已有目标语言字幕

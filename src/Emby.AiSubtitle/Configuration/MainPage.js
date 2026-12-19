@@ -36,6 +36,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                     url += (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(token);
                 }
             } catch (e2) { }
+            if (method === 'GET') {
+                url += (url.indexOf('?') >= 0 ? '&' : '?') + '_ts=' + Date.now();
+            }
 
             var xhr = new XMLHttpRequest();
             xhr.open(method, url, true);
@@ -238,6 +241,19 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     // ---------- 翻译管理 ----------
 
+    function isChineseTarget(lang) {
+        var key = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
+        return key === 'zh' || key.indexOf('zh-') === 0 || key === 'zhcn' || key === 'zhtw' || key === 'zhhk' ||
+            key === 'chi' || key === 'zho' || key === 'chs' || key === 'cht' || key === 'zhs' || key === 'zht' ||
+            key.indexOf('chinese') >= 0 || key.indexOf('中文') >= 0 || key.indexOf('简中') >= 0 ||
+            key.indexOf('简体') >= 0 || key.indexOf('簡體') >= 0 || key.indexOf('simplified') >= 0 ||
+            key.indexOf('traditional') >= 0 || key.indexOf('mandarin') >= 0 || key.indexOf('cantonese') >= 0;
+    }
+
+    function isChineseStream(s) {
+        return isChineseTarget(s.Language) || isChineseTarget(s.DisplayLanguage) || isChineseTarget(s.Title);
+    }
+
     function formatTitle(item) {
         if (item.SeriesName) {
             var se = '';
@@ -252,60 +268,133 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return (item.Name || '(未命名)') + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : '');
     }
 
+    function buildItemHtml(item, visibleSubs, subtitleCount, title) {
+        var badges = '';
+        if (item.HasTargetSubtitle) {
+            badges += '<span class="ai-badge ai-badge-ok">已有目标语言字幕</span>';
+        }
+        if (item.HasAiSubtitle) {
+            badges += '<span class="ai-badge ai-badge-ai">已有 AI 翻译</span>';
+        }
+        visibleSubs.forEach(function (s) {
+            var cls = 'ai-badge';
+            if (!s.IsText) cls += ' ai-badge-warn';
+            else if (s.MatchesTarget) cls += ' ai-badge-ok';
+            var label = (s.DisplayLanguage || s.Language || '未知') +
+                ' · ' + (s.Codec || '?') +
+                ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                (s.IsText ? '' : ' · 图形');
+            badges += '<span class="' + cls + '">' + esc(label) + '</span>';
+        });
+        if (!subtitleCount) {
+            badges += '<span class="ai-badge ai-badge-err">无字幕流</span>';
+        }
+
+        var options = '<option value="">自动选择</option>';
+        visibleSubs.forEach(function (s) {
+            if (!s.IsText) return;
+            var label2 = (s.DisplayLanguage || s.Language || '未知') +
+                ' · ' + (s.Codec || '?') +
+                ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                (s.Title ? ' · ' + s.Title : '');
+            options += '<option value="' + s.Index + '">' + esc(label2) + '</option>';
+        });
+
+        var canTranslate = visibleSubs.some(function (s) { return s.IsText; });
+        var disabled = !canTranslate;
+        return '<div class="ai-list-item" data-item-id="' + esc(item.Id) + '">' +
+            '<div class="ai-item-main">' +
+            '<div class="ai-item-title">' + esc(title) + '</div>' +
+            '<div class="ai-item-path">' + esc(item.Path || '') + '</div>' +
+            '<div class="ai-badges">' + badges + '</div>' +
+            '</div>' +
+            '<div class="ai-item-actions">' +
+            '<select class="ai-select emby-select emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
+            '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
+            '</div>' +
+            '</div>';
+    }
+
+    function formatEpisodeTitle(item) {
+        var se = '';
+        if (item.SeasonNumber !== null && item.SeasonNumber !== undefined) {
+            se += 'S' + String(item.SeasonNumber).padStart(2, '0');
+        }
+        if (item.EpisodeNumber !== null && item.EpisodeNumber !== undefined) {
+            se += 'E' + String(item.EpisodeNumber).padStart(2, '0');
+        }
+        return (se ? se + ' ' : '') + (item.Name || '');
+    }
+
     function renderItems(view, data) {
         var container = view.querySelector('#itemsContainer');
         var items = data.Items || [];
+        view._aiLastItemsData = data;
         if (!items.length) {
             container.innerHTML = '<div class="ai-card ai-empty">没有找到符合条件的影片/剧集。<br/>可以尝试取消勾选“仅显示缺少目标语言字幕”或清空搜索词后再查询。</div>';
             return;
         }
 
-        var html = '';
+        var targetLang = val(view, '#txtTargetLanguage').trim() || 'zh-CN';
+        var targetIsChinese = isChineseTarget(targetLang);
+
+        var groups = [];
+        var seriesGroups = {};
         items.forEach(function (item) {
-            var title = formatTitle(item);
-            var badges = '';
-            if (item.HasTargetSubtitle) {
-                badges += '<span class="ai-badge ai-badge-ok">已有目标语言字幕</span>';
-            }
-            if (item.HasAiSubtitle) {
-                badges += '<span class="ai-badge ai-badge-ai">已有 AI 翻译</span>';
-            }
-            (item.Subtitles || []).forEach(function (s) {
-                var cls = 'ai-badge';
-                if (!s.IsText) cls += ' ai-badge-warn';
-                else if (s.MatchesTarget) cls += ' ai-badge-ok';
-                var label = (s.DisplayLanguage || s.Language || '未知') +
-                    ' · ' + (s.Codec || '?') +
-                    ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
-                    (s.IsText ? '' : ' · 图形');
-                badges += '<span class="' + cls + '">' + esc(label) + '</span>';
+            var subtitleCount = (item.Subtitles || []).length;
+            var visibleSubs = (item.Subtitles || []).filter(function (s) {
+                return !(targetIsChinese && isChineseStream(s));
             });
-            if (!(item.Subtitles || []).length) {
-                badges += '<span class="ai-badge ai-badge-err">无字幕流</span>';
+            var entry = { item: item, visibleSubs: visibleSubs, subtitleCount: subtitleCount };
+            if (item.SeriesName) {
+                var key = item.SeriesName;
+                var g = seriesGroups[key];
+                if (!g) {
+                    g = { seriesName: key, episodes: [] };
+                    seriesGroups[key] = g;
+                    groups.push(g);
+                }
+                g.episodes.push(entry);
+            } else {
+                groups.push({ movie: entry });
+            }
+        });
+
+        view._aiSeriesKeys = [];
+        var html = '';
+        groups.forEach(function (g) {
+            if (g.movie) {
+                html += buildItemHtml(g.movie.item, g.movie.visibleSubs, g.movie.subtitleCount, formatTitle(g.movie.item));
+                return;
+            }
+            if (g.episodes.length === 1) {
+                var single = g.episodes[0];
+                html += buildItemHtml(single.item, single.visibleSubs, single.subtitleCount, formatTitle(single.item));
+                return;
             }
 
-            var options = '<option value="">自动选择</option>';
-            (item.Subtitles || []).forEach(function (s) {
-                if (!s.IsText) return;
-                var label2 = (s.DisplayLanguage || s.Language || '未知') +
-                    ' · ' + (s.Codec || '?') +
-                    ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
-                    (s.Title ? ' · ' + s.Title : '');
-                options += '<option value="' + s.Index + '">' + esc(label2) + '</option>';
-            });
+            var seriesIdx = view._aiSeriesKeys.length;
+            view._aiSeriesKeys.push(g.seriesName);
+            var expanded = !!(view._aiExpandedSeries && view._aiExpandedSeries[g.seriesName]);
+            var translateCount = g.episodes.filter(function (e) {
+                return e.visibleSubs.some(function (s) { return s.IsText; });
+            }).length;
 
-            var disabled = !item.CanTranslate;
-            html += '<div class="ai-list-item" data-item-id="' + esc(item.Id) + '">' +
-                '<div class="ai-item-main">' +
-                '<div class="ai-item-title">' + esc(title) + '</div>' +
-                '<div class="ai-item-path">' + esc(item.Path || '') + '</div>' +
-                '<div class="ai-badges">' + badges + '</div>' +
+            html += '<div class="ai-series-group">' +
+                '<div class="ai-series-head">' +
+                '<div class="ai-series-title">' + esc(g.seriesName) + '</div>' +
+                '<span class="ai-badge">共 ' + g.episodes.length + ' 集</span>' +
+                (translateCount > 0
+                    ? '<span class="ai-badge ai-badge-ai">' + translateCount + ' 集可翻译</span>'
+                    : '<span class="ai-badge ai-badge-warn">无可翻译字幕</span>') +
+                '<button type="button" class="ai-series-toggle emby-button" data-series-idx="' + seriesIdx + '" style="padding:2px 10px;">' +
+                (expanded ? '收起' : '展开（' + g.episodes.length + '）') + '</button>' +
                 '</div>' +
-                '<div class="ai-item-actions">' +
-                '<select class="ai-select emby-select emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
-                '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
-                '</div>' +
-                '</div>';
+                '<div class="ai-series-body"' + (expanded ? '' : ' hidden') + '>';
+            g.episodes.forEach(function (e) {
+                html += buildItemHtml(e.item, e.visibleSubs, e.subtitleCount, formatEpisodeTitle(e.item));
+            });
+            html += '</div></div>';
         });
 
         container.innerHTML = html;
@@ -628,6 +717,17 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         });
 
         view.querySelector('#itemsContainer').addEventListener('click', function (e) {
+            var toggle = e.target.closest ? e.target.closest('.ai-series-toggle') : null;
+            if (toggle) {
+                var idx = parseInt(toggle.getAttribute('data-series-idx'), 10);
+                var key = (view._aiSeriesKeys || [])[idx];
+                if (key) {
+                    view._aiExpandedSeries = view._aiExpandedSeries || {};
+                    view._aiExpandedSeries[key] = !view._aiExpandedSeries[key];
+                    if (view._aiLastItemsData) renderItems(view, view._aiLastItemsData);
+                }
+                return;
+            }
             var btn = e.target.closest ? e.target.closest('.ai-translate-btn') : null;
             if (!btn || btn.disabled) return;
             submitTranslate(view, btn);

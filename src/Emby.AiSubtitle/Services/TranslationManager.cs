@@ -187,6 +187,16 @@ namespace Emby.AiSubtitle.Services
                 .ToList();
         }
 
+        public bool HasFailedJob(Guid itemId, string targetLanguage)
+        {
+            var itemIdText = itemId.ToString();
+            var lang = (targetLanguage ?? string.Empty).Trim();
+            return _jobs.Values.Any(j =>
+                j.Status == "failed" &&
+                string.Equals(j.ItemId, itemIdText, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals((j.TargetLanguage ?? string.Empty).Trim(), lang, StringComparison.OrdinalIgnoreCase));
+        }
+
         public TranslationJob GetJob(string id)
         {
             TranslationJob job;

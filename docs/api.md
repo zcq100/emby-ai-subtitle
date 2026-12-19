@@ -105,3 +105,9 @@
 `GET /emby/AiSubtitle/CheckUpdate`
 
 检查 GitHub Releases 最新版本，返回 `CurrentVersion`、`LatestVersion`、`HasUpdate`、`ReleaseUrl`、`ReleaseNotes`（当前版本到最新版本之间所有正式版本的变更说明）等字段。
+
+## Update
+
+`POST /emby/AiSubtitle/Update`
+
+下载最新 Release 中的插件压缩包，校验 SHA256 并替换当前插件 DLL。返回 `Success`、`Updated`、`RestartRequired`、`LatestVersion`、`Message` 等字段；更新成功后需重启 Emby Server 生效。

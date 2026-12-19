@@ -171,4 +171,20 @@ namespace Emby.AiSubtitle.Services
         public string ReleaseNotes { get; set; }
         public string PublishedAt { get; set; }
     }
+
+    [Route("/emby/AiSubtitle/Update", "POST")]
+    public class InstallUpdateRequest : IReturn<UpdateInstallResponse>
+    {
+    }
+
+    public class UpdateInstallResponse
+    {
+        public bool Success { get; set; }
+        public string Error { get; set; }
+        public bool Updated { get; set; }
+        public bool RestartRequired { get; set; }
+        public string CurrentVersion { get; set; }
+        public string LatestVersion { get; set; }
+        public string Message { get; set; }
+    }
 }

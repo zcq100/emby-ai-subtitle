@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.IO;
+using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -141,6 +145,228 @@ namespace Emby.AiSubtitle.Services
                 logger?.Warn("AI Subtitle: 检查更新失败: " + ex.Message);
                 response.Error = "检查更新失败: " + ex.Message;
                 return response;
+            }
+        }
+
+        public static async Task<UpdateInstallResponse> InstallLatestAsync(string currentVersion, string pluginAssemblyPath, ILogger logger, CancellationToken cancellationToken)
+        {
+            var result = new UpdateInstallResponse { Success = false, CurrentVersion = currentVersion };
+
+            try
+            {
+                // 获取最新 Release 及其附件信息
+                string tagName = null, zipUrl = null, digest = null;
+                using (var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl))
+                {
+                    request.Headers.UserAgent.ParseAdd("Emby.AiSubtitle/" + currentVersion);
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+                    using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                    {
+                        timeoutCts.CancelAfter(TimeSpan.FromSeconds(20));
+                        using (var httpResponse = await Client.SendAsync(request, timeoutCts.Token).ConfigureAwait(false))
+                        {
+                            var text = await httpResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
+                            if (!httpResponse.IsSuccessStatusCode)
+                            {
+                                result.Error = "获取最新版本失败 HTTP " + (int)httpResponse.StatusCode;
+                                return result;
+                            }
+                            using (var doc = JsonDocument.Parse(text))
+                            {
+                                var root = doc.RootElement;
+                                JsonElement el;
+                                if (root.TryGetProperty("tag_name", out el) && el.ValueKind == JsonValueKind.String)
+                                    tagName = el.GetString();
+                                if (root.TryGetProperty("assets", out el) && el.ValueKind == JsonValueKind.Array)
+                                {
+                                    string fallbackUrl = null, fallbackDigest = null;
+                                    foreach (var asset in el.EnumerateArray())
+                                    {
+                                        if (asset.ValueKind != JsonValueKind.Object) continue;
+                                        JsonElement nameEl, urlEl, digestEl;
+                                        if (!asset.TryGetProperty("name", out nameEl) || nameEl.ValueKind != JsonValueKind.String) continue;
+                                        if (!asset.TryGetProperty("browser_download_url", out urlEl) || urlEl.ValueKind != JsonValueKind.String) continue;
+                                        var name = nameEl.GetString() ?? string.Empty;
+                                        var url = urlEl.GetString();
+                                        var assetDigest = asset.TryGetProperty("digest", out digestEl) && digestEl.ValueKind == JsonValueKind.String ? digestEl.GetString() : null;
+                                        if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                                        if (name.IndexOf("Emby.AiSubtitle", StringComparison.OrdinalIgnoreCase) >= 0)
+                                        {
+                                            zipUrl = url;
+                                            digest = assetDigest;
+                                            break;
+                                        }
+                                        if (fallbackUrl == null)
+                                        {
+                                            fallbackUrl = url;
+                                            fallbackDigest = assetDigest;
+                                        }
+                                    }
+                                    if (zipUrl == null)
+                                    {
+                                        zipUrl = fallbackUrl;
+                                        digest = fallbackDigest;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(zipUrl))
+                {
+                    result.Error = "最新 Release 中没有可用的插件压缩包";
+                    return result;
+                }
+
+                var latestVersion = NormalizeVersion(tagName);
+                result.LatestVersion = string.IsNullOrEmpty(latestVersion) ? tagName : latestVersion;
+                if (!IsNewerVersion(tagName, currentVersion))
+                {
+                    result.Success = true;
+                    result.Updated = false;
+                    result.RestartRequired = false;
+                    result.Message = "已是最新版本";
+                    return result;
+                }
+
+                if (string.IsNullOrWhiteSpace(pluginAssemblyPath))
+                {
+                    result.Error = "无法定位当前插件文件路径";
+                    return result;
+                }
+
+                // 下载附件
+                byte[] zipBytes;
+                using (var request = new HttpRequestMessage(HttpMethod.Get, zipUrl))
+                {
+                    request.Headers.UserAgent.ParseAdd("Emby.AiSubtitle/" + currentVersion);
+                    using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                    {
+                        timeoutCts.CancelAfter(TimeSpan.FromSeconds(90));
+                        using (var httpResponse = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false))
+                        {
+                            if (!httpResponse.IsSuccessStatusCode)
+                            {
+                                result.Error = "下载更新包失败 HTTP " + (int)httpResponse.StatusCode;
+                                return result;
+                            }
+                            zipBytes = await httpResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                if (zipBytes == null || zipBytes.Length == 0)
+                {
+                    result.Error = "下载的更新包为空";
+                    return result;
+                }
+
+                // 校验 SHA256（如 Release 提供 digest）
+                if (!string.IsNullOrWhiteSpace(digest))
+                {
+                    var expected = digest.Trim();
+                    var colon = expected.IndexOf(':');
+                    if (colon >= 0)
+                        expected = expected.Substring(colon + 1);
+                    expected = expected.ToLowerInvariant();
+                    string actual;
+                    using (var sha = SHA256.Create())
+                    {
+                        var hash = sha.ComputeHash(zipBytes);
+                        actual = BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+                    }
+                    if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Error = "更新包校验失败（SHA256 不匹配）";
+                        return result;
+                    }
+                }
+
+                // 从 zip 中提取 Emby.AiSubtitle.dll
+                byte[] dllBytes = null;
+                using (var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read))
+                {
+                    ZipArchiveEntry dllEntry = null;
+                    foreach (var entry in archive.Entries)
+                    {
+                        var fileName = Path.GetFileName(entry.FullName);
+                        if (string.Equals(fileName, "Emby.AiSubtitle.dll", StringComparison.OrdinalIgnoreCase))
+                        {
+                            dllEntry = entry;
+                            break;
+                        }
+                    }
+                    if (dllEntry == null)
+                    {
+                        result.Error = "更新包中未找到 Emby.AiSubtitle.dll";
+                        return result;
+                    }
+                    using (var entryStream = dllEntry.Open())
+                    using (var ms = new MemoryStream())
+                    {
+                        await entryStream.CopyToAsync(ms).ConfigureAwait(false);
+                        dllBytes = ms.ToArray();
+                    }
+                }
+
+                if (dllBytes == null || dllBytes.Length == 0)
+                {
+                    result.Error = "更新包中的插件文件为空";
+                    return result;
+                }
+
+                var pluginPath = Path.GetFullPath(pluginAssemblyPath);
+                var directory = Path.GetDirectoryName(pluginPath);
+                if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                {
+                    result.Error = "插件目录不存在";
+                    return result;
+                }
+
+                var tempDll = Path.Combine(directory, "Emby.AiSubtitle.dll.update");
+                File.WriteAllBytes(tempDll, dllBytes);
+
+                try
+                {
+                    // 验证下载的 DLL 确实是本插件，且版本不低于最新版本
+                    var assemblyName = AssemblyName.GetAssemblyName(tempDll);
+                    if (!string.Equals(assemblyName.Name, "Emby.AiSubtitle", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("更新包中的程序集名称不正确");
+                    if (assemblyName.Version != null)
+                    {
+                        var latestParsed = Version.Parse(NormalizeVersion(tagName));
+                        if (assemblyName.Version < latestParsed)
+                            throw new InvalidDataException("更新包中的插件版本与最新版本不一致");
+                    }
+
+                    // 先删除旧文件再移动新文件：Linux 下可安全替换已加载的 DLL
+                    if (File.Exists(pluginPath))
+                        File.Delete(pluginPath);
+                    File.Move(tempDll, pluginPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+                {
+                    try { if (File.Exists(tempDll)) File.Delete(tempDll); } catch { }
+                    result.Error = "替换插件文件失败（可能被占用或没有写权限），请手动下载更新: " + ex.Message;
+                    return result;
+                }
+
+                result.Success = true;
+                result.Updated = true;
+                result.RestartRequired = true;
+                result.Message = "更新完成，请重启 Emby Server 使新版本生效";
+                return result;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger?.Warn("AI Subtitle: 自更新失败: " + ex.Message);
+                result.Error = "更新失败: " + ex.Message;
+                return result;
             }
         }
 

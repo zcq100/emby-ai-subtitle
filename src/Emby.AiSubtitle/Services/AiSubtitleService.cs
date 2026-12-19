@@ -287,6 +287,28 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Post(InstallUpdateRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new UpdateInstallResponse { Success = false, Error = authError };
+
+            try
+            {
+                var currentVersion = UpdateChecker.GetCurrentVersion();
+                var assemblyPath = typeof(Plugin).Assembly.Location;
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                {
+                    return Task.Run(() => UpdateChecker.InstallLatestAsync(currentVersion, assemblyPath, _logger, cts.Token)).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.ErrorException("AI Subtitle: 自更新失败", ex);
+                return new UpdateInstallResponse { Success = false, Error = ex.Message };
+            }
+        }
+
         private string CheckAdmin()
         {
             if (Request == null)

@@ -445,16 +445,23 @@ namespace Emby.AiSubtitle.Subtitles
                 {
                     result = await RequestBatchTranslationAsync(remaining, options, ct, log, usage, onUsage).ConfigureAwait(false);
                 }
-                catch (ContextOverflowException ex)
+                catch (TranslationException ex) when (ex is ContextOverflowException || ex is ResponseParseException)
                 {
+                    var isOverflow = ex is ContextOverflowException;
+                    var reason = isOverflow ? "超出模型上下文限制" : "返回内容无法解析";
                     if (remaining.Count <= 1)
                     {
-                        log?.Invoke("单条字幕超出模型上下文限制，保留原文：" + ex.Message);
+                        if (round < 2)
+                        {
+                            log?.Invoke("单条字幕" + reason + "，重试 (" + (round + 1) + "/3)：" + ex.Message);
+                            continue;
+                        }
+                        log?.Invoke("单条字幕" + reason + "，保留原文：" + ex.Message);
                         return;
                     }
 
                     var mid = remaining.Count / 2;
-                    log?.Invoke("请求超出模型上下文限制，拆分为两批重试：" + remaining.Count + " 条 -> " + mid + " + " + (remaining.Count - mid));
+                    log?.Invoke("请求" + reason + "，拆分为两批重试：" + remaining.Count + " 条 -> " + mid + " + " + (remaining.Count - mid));
                     await TranslateBatchWithRetryAsync(remaining.Take(mid).ToList(), options, ct, log, usage, onUsage).ConfigureAwait(false);
                     await TranslateBatchWithRetryAsync(remaining.Skip(mid).ToList(), options, ct, log, usage, onUsage).ConfigureAwait(false);
                     return;
@@ -546,8 +553,10 @@ namespace Emby.AiSubtitle.Subtitles
             var parsed = ParseTranslationResponse(content);
             if (parsed.Count == 0)
             {
-                log?.Invoke("模型返回内容无法解析，预览：" + Truncate(content, 300));
-                throw new TranslationException("AI 返回的内容无法解析为字幕翻译结果。");
+                log?.Invoke("模型返回内容无法解析" +
+                    (string.IsNullOrEmpty(response.FinishReason) || string.Equals(response.FinishReason, "stop", StringComparison.OrdinalIgnoreCase) ? "" : "（finish_reason=" + response.FinishReason + "）") +
+                    "，预览：" + Truncate(content, 300));
+                throw new ResponseParseException("AI 返回的内容无法解析为字幕翻译结果。");
             }
 
             // 兼容模型返回纯字符串数组的情况：按顺序映射回本批次的 id
@@ -562,7 +571,8 @@ namespace Emby.AiSubtitle.Subtitles
             }
 
             log?.Invoke("模型已返回 " + parsed.Count + " 条译文（输入 " + (response.Usage != null ? response.Usage.PromptTokens : 0) +
-                " / 输出 " + (response.Usage != null ? response.Usage.CompletionTokens : 0) + " tokens）");
+                " / 输出 " + (response.Usage != null ? response.Usage.CompletionTokens : 0) + " tokens" +
+                (string.IsNullOrEmpty(response.FinishReason) || string.Equals(response.FinishReason, "stop", StringComparison.OrdinalIgnoreCase) ? "" : "，finish_reason=" + response.FinishReason) + "）");
             return parsed;
         }
 
@@ -651,6 +661,7 @@ namespace Emby.AiSubtitle.Subtitles
         private class ChatCompletionResult
         {
             public string Content { get; set; }
+            public string FinishReason { get; set; }
             public TokenUsage Usage { get; set; }
         }
 
@@ -745,7 +756,11 @@ namespace Emby.AiSubtitle.Subtitles
                         usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens;
                 }
 
-                return new ChatCompletionResult { Content = contentText, Usage = usage };
+                string finishReason = null;
+                if (TryGetPropertyIgnoreCase(first, "finish_reason", out JsonElement finishEl) && finishEl.ValueKind == JsonValueKind.String)
+                    finishReason = finishEl.GetString();
+
+                return new ChatCompletionResult { Content = contentText, FinishReason = finishReason, Usage = usage };
             }
         }
 
@@ -822,9 +837,14 @@ namespace Emby.AiSubtitle.Subtitles
                 }
                 catch (JsonException)
                 {
-                    // 尝试下面的行格式解析
+                    // 尝试下面的容错解析
                 }
             }
+
+            // 容错：从截断或格式略有问题的 JSON 中提取完整的 {"id":...,"text":"..."} 条目
+            var salvaged = SalvageTranslationObjects(cleaned);
+            if (salvaged.Count > 0)
+                return salvaged;
 
             // 兜底：解析 "id|||text" 或 "id<TAB>text" 格式
             foreach (Match m in PipeLineRegex.Matches(content))
@@ -839,6 +859,86 @@ namespace Emby.AiSubtitle.Subtitles
             }
 
             return result;
+        }
+
+        private static readonly Regex SalvageObjectRegex = new Regex(
+            "\\{\\s*\"id\"\\s*:\\s*\"?(\\d+)\"?\\s*,\\s*\"(?:text|translation|translated)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+            RegexOptions.Compiled | RegexOptions.Singleline);
+
+        private static Dictionary<int, string> SalvageTranslationObjects(string content)
+        {
+            var result = new Dictionary<int, string>();
+            if (string.IsNullOrEmpty(content))
+                return result;
+            try
+            {
+                foreach (Match match in SalvageObjectRegex.Matches(content))
+                {
+                    int id;
+                    if (!int.TryParse(match.Groups[1].Value, out id))
+                        continue;
+                    var text = UnescapeJsonString(match.Groups[2].Value);
+                    if (!string.IsNullOrWhiteSpace(text))
+                        result[id] = text;
+                }
+            }
+            catch
+            {
+                // 忽略单个条目的解析异常
+            }
+            return result;
+        }
+
+        private static string UnescapeJsonString(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value ?? string.Empty;
+            var sb = new StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c != '\\' || i + 1 >= value.Length)
+                {
+                    sb.Append(c);
+                    continue;
+                }
+                var next = value[++i];
+                switch (next)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case '"': sb.Append('"'); break;
+                    case '\\': sb.Append('\\'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'u':
+                        if (i + 4 < value.Length)
+                        {
+                            var hex = value.Substring(i + 1, 4);
+                            int code;
+                            if (int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out code))
+                            {
+                                sb.Append((char)code);
+                                i += 4;
+                            }
+                            else
+                            {
+                                sb.Append("\\u");
+                            }
+                        }
+                        else
+                        {
+                            sb.Append("\\u");
+                        }
+                        break;
+                    default:
+                        sb.Append(next);
+                        break;
+                }
+            }
+            return sb.ToString();
         }
 
         private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)

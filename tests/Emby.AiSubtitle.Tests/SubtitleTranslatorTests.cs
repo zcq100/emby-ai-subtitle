@@ -84,6 +84,79 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
+        public void ParseTranslationResponse_SalvagesTruncatedJson()
+        {
+            var content = "[{\"id\":1,\"text\":\"你好\"},{\"id\":2,\"text\":\"世界\"},{\"id\":3,\"text\":\"截断";
+            var parsed = SubtitleTranslator.ParseTranslationResponse(content);
+
+            Assert.Equal("你好", parsed[1]);
+            Assert.Equal("世界", parsed[2]);
+            Assert.False(parsed.ContainsKey(3));
+        }
+
+        [Fact]
+        public void ParseTranslationResponse_SalvagesRawNewlineInString()
+        {
+            var content = "[{\"id\":1,\"text\":\"第一行\n第二行\"},{\"id\":2,\"text\":\"ok\"}]";
+            var parsed = SubtitleTranslator.ParseTranslationResponse(content);
+
+            Assert.Equal("第一行\n第二行", parsed[1]);
+            Assert.Equal("ok", parsed[2]);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_SplitsBatchOnUnparseableResponse()
+        {
+            var handler = new FakeHandler((req, body, index) =>
+            {
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                if (input.Count > 1)
+                    return JsonResponse(ChatResponse("this is not valid json"));
+                var output = new JsonArray();
+                foreach (var item in input)
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["id"].GetValue<int>() });
+                return JsonResponse(ChatResponse(output.ToJsonString()));
+            });
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument();
+            for (var i = 1; i <= 4; i++)
+                doc.Cues.Add(new SubtitleCue { Id = i, Timing = "00:00:01,000 --> 00:00:02,000", Text = "line" + i });
+
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN",
+                BatchSize = 4
+            }, null, CancellationToken.None);
+
+            Assert.Equal("T1", doc.Cues[0].Text);
+            Assert.Equal("T4", doc.Cues[3].Text);
+            Assert.Equal(7, handler.Requests.Count);
+        }
+
+        [Fact]
+        public async Task TranslateDocument_SingleUnparseableKeepsOriginal()
+        {
+            var handler = new FakeHandler((req, body, index) => JsonResponse(ChatResponse("garbage response")));
+            var translator = new SubtitleTranslator(new HttpClient(handler));
+            var doc = new SubtitleDocument
+            {
+                Cues = { new SubtitleCue { Id = 1, Timing = "00:00:01,000 --> 00:00:02,000", Text = "hello" } }
+            };
+
+            await translator.TranslateDocumentAsync(doc, new TranslationOptions
+            {
+                Endpoint = "https://api.example.com/v1",
+                Model = "m",
+                TargetLanguage = "zh-CN"
+            }, null, CancellationToken.None);
+
+            Assert.Equal("hello", doc.Cues[0].Text);
+            Assert.Equal(3, handler.Requests.Count);
+        }
+
+        [Fact]
         public void BuildModelsUrl_HandlesBaseAndFullUrl()
         {
             Assert.Equal("https://api.openai.com/v1/models", SubtitleTranslator.BuildModelsUrl("https://api.openai.com/v1"));

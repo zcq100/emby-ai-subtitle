@@ -43,3 +43,25 @@
 - ASS/SSA 源字幕翻译后输出为 SRT，样式与特效不会保留
 - 模型返回缺失的条目会自动重试；请求超出上下文限制时自动拆分批次；单条仍超限则保留原文不中断任务
 - 429 限流会遵守 `Retry-After` / `retry-after-ms` 响应头，最长等待 60 秒
+
+
+## 2.0.0 安装与升级说明
+
+### 安装
+
+1. 下载 Emby.AiSubtitle.2.0.0.zip。
+2. 解压整个压缩包到 Emby 插件目录，确保 Emby.AiSubtitle.dll、Microsoft.Data.Sqlite.dll、SQLitePCLRaw 依赖和对应平台的 SQLite 原生库保持在同一目录。
+3. 重启 Emby Server。
+4. 在 AI 字幕设置中确认服务端点、模型和自动任务配置。
+
+不要只复制插件 DLL，SQLite 运行需要随包提供的依赖文件。
+
+### 从 1.x 升级
+
+1. 升级前停止 Emby Server。
+2. 备份插件配置目录中的 Emby.AiSubtitle.jobs.json、Emby.AiSubtitle.ignored.json 和插件配置 XML。
+3. 替换插件文件并启动 Emby。
+4. 2.0.0 首次启动时会自动把旧 JSON 导入 Emby.AiSubtitle.jobs.db。
+5. 确认翻译任务历史正常后，再自行删除旧 JSON 备份。
+
+字幕文件名从旧的 ai 形式改为 服务商.语言 形式。升级不会删除旧字幕，旧字幕仍可继续播放。

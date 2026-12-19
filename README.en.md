@@ -52,3 +52,8 @@ Detailed documentation is currently available in Chinese:
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+
+## 2.0.0 Upgrade Note
+
+Version 2.0.0 stores job history in SQLite. Extract the complete plugin package instead of copying only the DLL. Existing Emby.AiSubtitle.jobs.json history is migrated automatically on first startup.

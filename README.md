@@ -50,3 +50,8 @@
 ## 开源协议
 
 本项目基于 [Apache License 2.0](LICENSE) 开源。
+
+
+## 2.0.0 升级提示
+
+2.0.0 使用 SQLite 保存任务历史。请解压整个插件包，不能只复制 DLL。首次启动会自动迁移旧的 Emby.AiSubtitle.jobs.json。

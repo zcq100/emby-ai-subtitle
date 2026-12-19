@@ -82,27 +82,32 @@
             .ai-job-log { margin: 10px 0 0; }
             .ai-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
             .ai-page-info { font-size: 13px; opacity: .8; }
-            .ai-modal-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 20px; }
+            .ai-modal-overlay { position: fixed; inset: 0; z-index: 99999; background: rgba(6,8,12,.82); display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 1; isolation: isolate; }
             .ai-modal-overlay[hidden] { display: none !important; }
-            .ai-modal { width: 100%; max-width: 460px; max-height: 86vh; display: flex; flex-direction: column; background: #1f232b; color: #eceff1; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
-            .ai-modal-wide { max-width: 1040px; }
-            .ai-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.12); }
+            .ai-modal { width: 100%; max-width: 460px; max-height: 86vh; display: flex; flex-direction: column; background: #1f232b; color: #eef1f4; border-radius: 14px; box-shadow: 0 18px 56px rgba(0,0,0,.6); overflow: hidden; border: 1px solid rgba(255,255,255,.14); opacity: 1; }
+            .ai-modal-wide { max-width: 1080px; width: min(1080px, 94vw); }
+            .ai-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); flex-shrink: 0; }
             .ai-modal-title { font-weight: 600; font-size: 15px; word-break: break-all; }
-            .ai-modal-body { padding: 16px; overflow: auto; }
-            .ai-modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.12); }
-            .ai-compare-status { padding: 8px 16px 0; font-size: 12px; color: #f0b95e; word-break: break-all; }
+            .ai-modal-body { padding: 16px 18px; overflow: auto; }
+            .ai-modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid rgba(255,255,255,.12); }
+            .ai-compare-status { padding: 8px 18px 0; font-size: 12px; font-weight: 400; color: #f0b95e; word-break: break-all; flex-shrink: 0; }
             .ai-compare-status.err { color: #ef5350; }
-            .ai-compare-labels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 10px 16px 8px; font-size: 12px; opacity: .7; border-bottom: 1px solid rgba(255,255,255,.12); }
-            .ai-compare-body { overflow: auto; padding: 4px 16px 16px; flex: 1; min-height: 120px; }
-            .ai-compare-row { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
-            .ai-compare-time { font-size: 11px; opacity: .55; margin-bottom: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-            .ai-compare-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-            .ai-compare-cell { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.55; }
-            .ai-compare-source { opacity: .78; }
-            .ai-compare-empty { padding: 24px; text-align: center; opacity: .65; }
+            .ai-compare-head { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 10px 18px; background: rgba(255,255,255,.04); border-bottom: 1px solid rgba(255,255,255,.12); flex-shrink: 0; }
+            .ai-compare-col-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #aab3bf; letter-spacing: .02em; }
+            .ai-lang-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.1); color: #d3dae2; font-size: 11px; font-weight: 500; }
+            .ai-compare-body { overflow: auto; padding: 2px 18px 18px; flex: 1; min-height: 140px; }
+            .ai-compare-row { padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+            .ai-compare-row:last-child { border-bottom: 0; }
+            .ai-compare-time { font-size: 11px; font-weight: 400; color: #8b95a3; margin-bottom: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .01em; }
+            .ai-compare-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+            .ai-compare-cell { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.65; }
+            .ai-compare-source { color: #aeb7c2; font-weight: 400; }
+            .ai-compare-target { color: #f2f5f8; font-weight: 600; }
+            .ai-compare-empty { padding: 32px 12px; text-align: center; color: #9aa4b2; font-weight: 400; }
             @media (max-width: 640px) {
-                .ai-compare-cols { grid-template-columns: 1fr; gap: 6px; }
-                .ai-compare-labels { display: none; }
+                .ai-compare-head { display: none; }
+                .ai-compare-cols { grid-template-columns: 1fr; gap: 10px; }
+                .ai-compare-cell::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: #8b95a3; margin-bottom: 2px; }
             }
         </style>
 
@@ -275,7 +280,10 @@
                 <button is="emby-button" type="button" id="btnCompareClose" class="raised button-alt emby-button"><span>关闭</span></button>
             </div>
             <div id="compareStatus" class="ai-compare-status" hidden></div>
-            <div class="ai-compare-labels"><div>源字幕</div><div>AI 翻译</div></div>
+            <div class="ai-compare-head">
+                <div class="ai-compare-col-head">源字幕 <span id="compareSourceLang" class="ai-lang-tag"></span></div>
+                <div class="ai-compare-col-head">AI 翻译 <span id="compareTargetLang" class="ai-lang-tag"></span></div>
+            </div>
             <div class="ai-compare-body" id="compareBody"></div>
         </div>
     </div>

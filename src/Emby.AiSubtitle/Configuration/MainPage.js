@@ -708,23 +708,30 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         var jobs = view._aiLastJobs || [];
         var job = jobs.filter(function (j) { return j.Id === jobId; })[0];
         if (!job) return;
+        var modal = view._aiDeleteModal || document.getElementById('deleteModal');
+        if (!modal) return;
         var name = job.SeriesName ? (job.SeriesName + ' - ' + job.ItemName) : job.ItemName;
         view._aiDeleteJobId = jobId;
-        view.querySelector('#deleteModalText').textContent = '确定删除任务「' + (name || '') + '」的记录吗？';
-        var wrap = view.querySelector('#deleteSubtitleWrap');
+        modal.querySelector('#deleteModalText').textContent = '确定删除任务「' + (name || '') + '」的记录吗？';
+        var wrap = modal.querySelector('#deleteSubtitleWrap');
         var hasOutput = !!(job.OutputPath && job.Status === 'completed');
         wrap.hidden = !hasOutput;
-        view.querySelector('#chkDeleteSubtitle').checked = false;
-        view.querySelector('#deleteModal').hidden = false;
+        modal.querySelector('#chkDeleteSubtitle').checked = false;
+        modal.hidden = false;
     }
 
     function openCompareModal(view, jobId) {
-        var modal = view.querySelector('#compareModal');
-        var title = view.querySelector('#compareTitle');
-        var status = view.querySelector('#compareStatus');
-        var body = view.querySelector('#compareBody');
+        var modal = view._aiCompareModal || document.getElementById('compareModal');
+        if (!modal) return;
+        var title = modal.querySelector('#compareTitle');
+        var status = modal.querySelector('#compareStatus');
+        var body = modal.querySelector('#compareBody');
+        var sourceLang = modal.querySelector('#compareSourceLang');
+        var targetLang = modal.querySelector('#compareTargetLang');
         modal.hidden = false;
         title.textContent = '字幕对比';
+        sourceLang.textContent = '';
+        targetLang.textContent = '';
         status.hidden = false;
         status.className = 'ai-compare-status';
         status.textContent = '正在加载字幕对比...';
@@ -735,7 +742,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 status.textContent = '加载失败：' + ((res && res.Error) || '未知错误');
                 return;
             }
-            title.textContent = (res.ItemName || '') + '（源字幕 ' + (res.SourceLanguage || '未知') + ' → ' + (res.TargetLanguage || '') + '）';
+            title.textContent = res.ItemName || '字幕对比';
+            sourceLang.textContent = res.SourceLanguage || '未知';
+            targetLang.textContent = res.TargetLanguage || '';
             if (res.Note) {
                 status.hidden = false;
                 status.className = 'ai-compare-status';
@@ -754,12 +763,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 html += '<div class="ai-compare-row">' +
                     '<div class="ai-compare-time">' + esc(cue.Timing || '') + '</div>' +
                     '<div class="ai-compare-cols">' +
-                    '<div class="ai-compare-cell ai-compare-source">' + esc(cue.Source || '') + '</div>' +
-                    '<div class="ai-compare-cell">' + esc(cue.Translation || '') + '</div>' +
+                    '<div class="ai-compare-cell ai-compare-source" data-label="源字幕">' + esc(cue.Source || '') + '</div>' +
+                    '<div class="ai-compare-cell ai-compare-target" data-label="AI 翻译">' + esc(cue.Translation || '') + '</div>' +
                     '</div>' +
                     '</div>';
             });
             body.innerHTML = html;
+            body.scrollTop = 0;
         }, function (err) {
             status.className = 'ai-compare-status err';
             status.textContent = '加载失败：' + (err && err.message ? err.message : err);
@@ -903,35 +913,52 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         var deleteModal = view.querySelector('#deleteModal');
         var compareModal = view.querySelector('#compareModal');
-        view.querySelector('#btnDeleteCancel').addEventListener('click', function () {
+        if (deleteModal && compareModal) {
+            var oldDelete = document.getElementById('deleteModal');
+            if (oldDelete && oldDelete !== deleteModal) oldDelete.remove();
+            var oldCompare = document.getElementById('compareModal');
+            if (oldCompare && oldCompare !== compareModal) oldCompare.remove();
+            document.body.appendChild(deleteModal);
+            document.body.appendChild(compareModal);
+            view._aiDeleteModal = deleteModal;
+            view._aiCompareModal = compareModal;
+        }
+
+        deleteModal.querySelector('#btnDeleteCancel').addEventListener('click', function () {
             deleteModal.hidden = true;
         });
         deleteModal.addEventListener('click', function (e) {
             if (e.target === deleteModal) deleteModal.hidden = true;
         });
-        view.querySelector('#btnDeleteConfirm').addEventListener('click', function () {
+        deleteModal.querySelector('#btnDeleteConfirm').addEventListener('click', function () {
             var jobId = view._aiDeleteJobId;
             if (!jobId) return;
-            var checkbox = view.querySelector('#chkDeleteSubtitle');
-            var deleteSubtitle = !view.querySelector('#deleteSubtitleWrap').hidden && checkbox.checked;
+            var checkbox = deleteModal.querySelector('#chkDeleteSubtitle');
+            var deleteSubtitle = !deleteModal.querySelector('#deleteSubtitleWrap').hidden && checkbox.checked;
             aiApi('POST', 'AiSubtitle/DeleteJob', { JobId: jobId, DeleteSubtitle: deleteSubtitle }).then(function (res) {
                 if (res && res.Success) {
                     deleteModal.hidden = true;
                     view._aiDeleteJobId = null;
                     loadJobs(view);
                 } else {
-                    view.querySelector('#deleteModalText').textContent = '删除失败：' + ((res && res.Error) || '未知错误');
+                    deleteModal.querySelector('#deleteModalText').textContent = '删除失败：' + ((res && res.Error) || '未知错误');
                 }
             }, function (err) {
-                view.querySelector('#deleteModalText').textContent = '删除失败：' + (err && err.message ? err.message : err);
+                deleteModal.querySelector('#deleteModalText').textContent = '删除失败：' + (err && err.message ? err.message : err);
             });
         });
 
-        view.querySelector('#btnCompareClose').addEventListener('click', function () {
+        compareModal.querySelector('#btnCompareClose').addEventListener('click', function () {
             compareModal.hidden = true;
         });
         compareModal.addEventListener('click', function (e) {
             if (e.target === compareModal) compareModal.hidden = true;
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' || e.keyCode === 27) {
+                if (compareModal && !compareModal.hidden) compareModal.hidden = true;
+                if (deleteModal && !deleteModal.hidden) deleteModal.hidden = true;
+            }
         });
         view.querySelector('#btnTest').addEventListener('click', function () {
             setTestResult(view, true, '正在测试连接...');
@@ -996,6 +1023,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     View.prototype.onPause = function () {
         stopPolling(this.view);
+        if (this.view._aiDeleteModal) this.view._aiDeleteModal.hidden = true;
+        if (this.view._aiCompareModal) this.view._aiCompareModal.hidden = true;
         if (BaseView.prototype.onPause) {
             BaseView.prototype.onPause.apply(this, arguments);
         }

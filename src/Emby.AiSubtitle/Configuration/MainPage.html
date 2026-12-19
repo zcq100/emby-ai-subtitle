@@ -15,10 +15,12 @@
             .ai-toolbar .inputContainer { margin: 0; }
             .ai-status { font-size: 13px; margin: 10px 0 8px; min-height: 18px; word-break: break-all; }
             .ai-status.err { color: #e53935; }
-            .ai-list-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; background: rgba(128,128,128,.04); }
-            .ai-item-main { min-width: 220px; flex: 1; }
+            .ai-list-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; background: rgba(128,128,128,.04); }
+            .ai-item-main { min-width: 0; flex: 1; }
             .ai-series-group { border: 1px solid rgba(128,128,128,.22); border-radius: 10px; margin-bottom: 10px; background: rgba(128,128,128,.03); overflow: hidden; }
-            .ai-series-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; }
+            .ai-series-head { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; padding: 12px 14px; }
+            .ai-series-head .ai-badge, .ai-series-head .emby-button { flex-shrink: 0; }
+            .ai-series-title { min-width: 0; }
             .ai-series-title { font-weight: 600; flex: 1 1 180px; min-width: 140px; word-break: break-all; }
             .ai-series-body { padding: 0 8px 4px; }
             .ai-series-body[hidden] { display: none !important; }
@@ -32,8 +34,9 @@
             .ai-badge-warn { background: rgba(245,124,0,.16); color: #f57c00; }
             .ai-badge-err { background: rgba(198,40,40,.16); color: #e53935; }
             .ai-badge-ignored { background: rgba(128,128,128,.28); color: inherit; opacity: .85; }
-            .ai-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-            .ai-item-actions .emby-button { min-width: 0; }
+            .ai-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; flex-shrink: 0; }
+            .ai-item-actions .emby-button { min-width: 0; flex-shrink: 0; }
+            .ai-item-actions .ai-select { min-width: 150px; max-width: 240px; }
             .ai-select { min-width: 190px; max-width: 300px; }
             .ai-section-title { font-weight: 600; font-size: 15px; margin: 0 0 14px; }
             .ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 18px; }
@@ -58,7 +61,7 @@
             .ai-job-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: rgba(128,128,128,.04); }
             .ai-job-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
             .ai-job-title { font-weight: 600; word-break: break-all; flex: 1 1 200px; min-width: 140px; }
-            .ai-job-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+            .ai-job-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-left: auto; align-items: center; white-space: nowrap; }
             .ai-job-actions .emby-button { min-width: 0; padding: 4px 12px; margin: 0; }
             .ai-status-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; background: rgba(128,128,128,.2); }
             .ai-status-completed { background: rgba(46,125,50,.2); color: #43a047; }

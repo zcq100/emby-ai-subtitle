@@ -327,6 +327,26 @@ namespace Emby.AiSubtitle.Services
                 var tempDll = Path.Combine(directory, "Emby.AiSubtitle.dll.update");
                 File.WriteAllBytes(tempDll, dllBytes);
 
+                // SQLite 版本还需要随插件更新托管程序集和原生库，不能只替换主 DLL。
+                var dependencyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    "Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.core.dll", "SQLitePCLRaw.batteries_v2.dll",
+                    "SQLitePCLRaw.provider.e_sqlite3.dll", "libe_sqlite3.so", "e_sqlite3.dll"
+                };
+                var dependencyUpdates = new List<Tuple<string, string>>();
+                using (var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read))
+                {
+                    foreach (var entry in archive.Entries)
+                    {
+                        var name = Path.GetFileName(entry.FullName);
+                        if (!dependencyNames.Contains(name) || string.IsNullOrEmpty(name)) continue;
+                        var updatePath = Path.Combine(directory, name + ".update");
+                        using (var input = entry.Open()) using (var output = File.Create(updatePath))
+                            await input.CopyToAsync(output).ConfigureAwait(false);
+                        dependencyUpdates.Add(Tuple.Create(updatePath, Path.Combine(directory, name)));
+                    }
+                }
+
                 try
                 {
                     // 验证下载的 DLL 确实是本插件，且版本不低于最新版本
@@ -361,6 +381,11 @@ namespace Emby.AiSubtitle.Services
                         if (hadOldFile)
                             File.Delete(pluginPath);
                         File.Move(tempDll, pluginPath);
+                        foreach (var dependency in dependencyUpdates)
+                        {
+                            if (File.Exists(dependency.Item2)) File.Delete(dependency.Item2);
+                            File.Move(dependency.Item1, dependency.Item2);
+                        }
                         try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
                     }
                     catch

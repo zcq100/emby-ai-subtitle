@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Emby.AiSubtitle.Configuration;
 using Emby.AiSubtitle.Services;
 using MediaBrowser.Common;
@@ -45,11 +46,25 @@ namespace Emby.AiSubtitle
             Instance = this;
             Host = applicationHost;
             _logger = logManager != null ? logManager.GetLogger("AiSubtitle") : null;
+            LoadSqliteDependencies();
             var jobsStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.jobs.db");
             Jobs = new TranslationManager(applicationHost, () => Configuration, _logger, jobsStoragePath);
             var ignoreStoragePath = Path.Combine(applicationPaths.PluginConfigurationsPath, "Emby.AiSubtitle.ignored.json");
             IgnoreList = new IgnoreList(ignoreStoragePath, _logger);
             _logger?.Info("AI 字幕插件已加载。");
+        }
+
+        private static void LoadSqliteDependencies()
+        {
+            var directory = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+            if (string.IsNullOrEmpty(directory)) return;
+            var names = new[] { "SQLitePCLRaw.core.dll", "SQLitePCLRaw.batteries_v2.dll", "SQLitePCLRaw.provider.e_sqlite3.dll", "Microsoft.Data.Sqlite.dll" };
+            foreach (var name in names)
+            {
+                var path = Path.Combine(directory, name);
+                if (!File.Exists(path)) continue;
+                try { Assembly.LoadFrom(path); } catch { }
+            }
         }
 
         public IEnumerable<PluginPageInfo> GetPages()

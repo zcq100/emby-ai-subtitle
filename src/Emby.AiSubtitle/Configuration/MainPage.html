@@ -64,7 +64,8 @@
             .ai-prompt-label textarea { width: 100%; box-sizing: border-box; }
             .ai-job-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: rgba(128,128,128,.04); }
             .ai-job-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-            .ai-job-title { font-weight: 600; word-break: break-all; flex: 1 1 200px; min-width: 140px; }
+            .ai-job-title-wrap { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; min-width: 0; }
+            .ai-job-title { font-weight: 700; font-size: 14px; word-break: break-all; min-width: 0; }
             .ai-job-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-left: auto; align-items: center; white-space: nowrap; }
             .ai-job-actions .emby-button { min-width: 0; padding: 4px 12px; margin: 0; display: inline-flex; align-items: center; gap: 4px; }
             .ai-job-actions .ai-btn-icon { font-size: 16px; line-height: 1; font-style: normal; font-weight: normal; }
@@ -78,6 +79,8 @@
             .ai-status-cancelled { background: rgba(128,128,128,.22); }
             .ai-job-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 12px; opacity: .82; align-items: center; }
             .ai-job-meta .ai-meta-item { white-space: nowrap; }
+            .ai-job-meta .ai-token-item { display: inline-flex; align-items: center; gap: 2px; }
+            .ai-job-meta .ai-meta-icon { font-size: 16px; line-height: 1; opacity: .75; }
             .ai-job-detail { margin-top: 6px; font-size: 12px; opacity: .7; word-break: break-all; }
             .ai-job-log { margin: 10px 0 0; }
             .ai-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }

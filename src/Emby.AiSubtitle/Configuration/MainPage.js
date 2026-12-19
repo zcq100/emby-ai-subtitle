@@ -187,7 +187,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view._aiActiveTab = name;
         view._aiTabInited = true;
         Array.prototype.forEach.call(view.querySelectorAll('.ai-tab-btn'), function (b) {
-            b.classList.toggle('active', b.getAttribute('data-tab') === name);
+            var active = b.getAttribute('data-tab') === name;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+            b.setAttribute('tabindex', active ? '0' : '-1');
         });
         Array.prototype.forEach.call(view.querySelectorAll('.ai-tab-panel'), function (p) {
             p.hidden = p.getAttribute('data-tab-panel') !== name;

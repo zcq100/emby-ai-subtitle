@@ -1,7 +1,22 @@
 <div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/aisubtitlejs" data-title="AI 字幕">
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page settingsContainer">
         <style>
-            .ai-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(128,128,128,.28); margin-bottom: 18px; flex-wrap: wrap; }
+            :root { --ai-accent: #6c7cff; --ai-border: rgba(128,128,128,.22); --ai-surface: rgba(128,128,128,.055); }
+            .ai-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ai-border); margin: -4px 0 22px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; background: var(--theme-background); padding-top: 4px; }
+            .ai-page-intro { margin: 0 0 16px; }
+            .ai-page-title { margin: 0 0 5px; font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+            .ai-page-desc { margin: 0; max-width: 760px; color: rgba(220,225,232,.72); font-size: 13px; line-height: 1.65; }
+            .ai-field-hint { margin: -7px 0 13px; color: rgba(220,225,232,.62); font-size: 12px; line-height: 1.5; }
+            .ai-card { box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+            .ai-section-title { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 16px; }
+            .ai-section-title::before { content: ''; width: 3px; height: 16px; border-radius: 3px; background: var(--ai-accent); }
+            .ai-tab-btn.active { border-bottom-color: var(--ai-accent); }
+            .ai-tab-btn:focus-visible, .emby-button:focus-visible, a:focus-visible { outline: 2px solid var(--ai-accent); outline-offset: 2px; }
+            .ai-toolbar { align-items: end; }
+            .ai-toolbar-actions { border-top: 1px solid rgba(128,128,128,.14); padding-top: 12px; }
+            .ai-setting-row { padding: 9px 0; border-bottom: 1px solid rgba(128,128,128,.12); }
+            .ai-setting-row:last-child { border-bottom: 0; }
+
             .ai-tab-btn { border: 0; background: transparent; color: inherit; opacity: .68; padding: 10px 18px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
             .ai-tab-btn:hover { opacity: 1; background: rgba(128,128,128,.12); }
             .ai-tab-btn.active { opacity: 1; border-bottom-color: #5b6cf9; font-weight: 600; }
@@ -130,6 +145,18 @@
             .ai-compare-footer { display: flex; justify-content: center; padding: 6px 18px 14px; flex-shrink: 0; }
             .ai-compare-footer .emby-button[hidden] { display: none !important; }
             @media (max-width: 640px) {
+                .ai-tabs { margin-left: -4px; margin-right: -4px; }
+                .ai-tab-btn { flex: 1 1 auto; padding: 9px 8px; font-size: 13px; }
+                .ai-page-title { font-size: 18px; }
+                .ai-card { padding: 13px; border-radius: 10px; }
+                .ai-toolbar-actions { align-items: stretch; flex-direction: column; }
+                .ai-toolbar-actions .emby-button { width: 100%; }
+                .ai-toolbar-status { text-align: center; }
+                .ai-item-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+                .ai-item-actions .ai-source-container { flex: 1 1 100%; max-width: none; }
+                .ai-list-item { flex-wrap: wrap; }
+                .ai-job-actions { width: 100%; margin-left: 0; }
+
                 .ai-compare-head { display: none; }
                 .ai-compare-cols { grid-template-columns: 1fr; gap: 10px; }
                 .ai-compare-cell::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: #8b95a3; margin-bottom: 2px; }
@@ -145,6 +172,7 @@
 
         <!-- 翻译管理 -->
         <div class="ai-tab-panel" data-tab-panel="manage">
+            <div class="ai-page-intro"><h1 class="ai-page-title">翻译管理</h1><p class="ai-page-desc">查找缺少目标语言字幕的媒体，选择源字幕后开始翻译。生成的字幕会保存为外挂 SRT 文件。</p></div>
             <div class="ai-card">
                 <div class="ai-toolbar">
                     <div class="selectContainer" style="min-width:150px;flex:0 1 190px;">
@@ -184,6 +212,7 @@
 
         <!-- 翻译任务 -->
         <div class="ai-tab-panel" data-tab-panel="jobs" hidden>
+            <div class="ai-page-intro"><h1 class="ai-page-title">翻译任务</h1><p class="ai-page-desc">查看进行中的任务、翻译进度和日志，也可以对已完成的任务进行字幕对比。</p></div>
             <div class="ai-card">
                 <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
                     <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button"><span>刷新</span></button>
@@ -199,11 +228,13 @@
 
         <!-- 插件设置 -->
         <div class="ai-tab-panel" data-tab-panel="settings" hidden>
+            <div class="ai-page-intro"><h1 class="ai-page-title">插件设置</h1><p class="ai-page-desc">配置 OpenAI 兼容服务和翻译策略。修改后请点击页面底部的保存设置。</p></div>
             <form id="settingsForm">
                 <div class="ai-card">
                     <div class="ai-section-title">服务配置</div>
                     <div class="inputContainer">
                         <input is="emby-input" type="url" id="txtEndpoint" label="服务端点 (Endpoint)" placeholder="https://api.openai.com/v1" />
+                    <div class="ai-field-hint">填写兼容 /chat/completions 的 API 地址，例如 OpenAI、DeepSeek 或本地 Ollama。</div>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="password" id="txtApiKey" label="API Key" autocomplete="off" />
@@ -255,6 +286,7 @@
                     </div>
                     <div class="inputContainer" style="margin-bottom:0;">
                         <input is="emby-input" type="number" min="1" max="10" id="txtTaskConcurrency" label="任务并发数量" />
+                    <div class="ai-field-hint">同时处理的字幕任务数量。数值越高，速度越快，也会增加 API 并发和费用。</div>
                     </div>
                 </div>
 

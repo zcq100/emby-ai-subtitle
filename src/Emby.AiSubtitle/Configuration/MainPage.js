@@ -332,7 +332,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             '<div class="ai-badges">' + badges + '</div>' +
             '</div>' +
             '<div class="ai-item-actions">' +
-            '<select class="ai-select emby-select emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
+            '<div class="selectContainer ai-source-container">' +
+            '<select is="emby-select" class="emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
+            '</div>' +
             ignoreBtn +
             '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
             '</div>' +
@@ -430,13 +432,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         });
 
         container.innerHTML = html;
+        try {
+            if (window.customElements && customElements.upgrade) customElements.upgrade(container);
+        } catch (e) { }
     }
 
     function loadItems(view) {
         var targetLanguage = getTargetLanguage(view);
         var search = val(view, '#txtSearch').trim();
         var onlyMissing = view.querySelector('#chkOnlyMissing').checked;
-        var includeIgnored = view.querySelector('#chkShowIgnored').checked;
+        var includeIgnored = !view.querySelector('#chkNoIgnored').checked;
         var targetIsChinese = isChineseTarget(targetLanguage);
         var maxGroups = 50;
         var pageSize = 200;
@@ -835,7 +840,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             submitTranslate(view, btn);
         });
 
-        view.querySelector('#chkShowIgnored').addEventListener('change', function () {
+        view.querySelector('#chkNoIgnored').addEventListener('change', function () {
             loadItems(view);
         });
 

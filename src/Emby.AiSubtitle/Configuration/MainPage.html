@@ -9,7 +9,9 @@
             .ai-tab-count:empty { display: none; }
             .ai-tab-panel[hidden] { display: none !important; }
             .ai-card { border: 1px solid rgba(128,128,128,.22); border-radius: 12px; padding: 16px; margin-bottom: 14px; background: rgba(128,128,128,.05); }
-            .ai-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+            .ai-toolbar { display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; }
+            .ai-toolbar-status { margin: 0; flex: 1 1 160px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            @media (max-width: 900px) { .ai-toolbar { flex-wrap: wrap; } .ai-toolbar-status { flex-basis: 100%; } }
             .ai-toolbar .toggleContainer { margin: 0; }
             .ai-toolbar .selectContainer { margin: 0; }
             .ai-toolbar .inputContainer { margin: 0; }
@@ -36,7 +38,9 @@
             .ai-badge-ignored { background: rgba(128,128,128,.28); color: inherit; opacity: .85; }
             .ai-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; flex-shrink: 0; }
             .ai-item-actions .emby-button { min-width: 0; flex-shrink: 0; }
-            .ai-item-actions .ai-select { min-width: 150px; max-width: 240px; }
+            .ai-item-actions .ai-source-container { margin: 0; min-width: 150px; max-width: 240px; flex: 0 1 220px; }
+            .ai-item-actions .ai-source-container .selectLabel { margin: 0; }
+            .ai-item-actions .ai-source-container .emby-select-wrapper { height: 2.6em; }
             .ai-select { min-width: 190px; max-width: 300px; }
             .ai-section-title { font-weight: 600; font-size: 15px; margin: 0 0 14px; }
             .ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 18px; }
@@ -131,12 +135,12 @@
                         <span>仅显示缺少目标语言字幕</span>
                     </label>
                     <label class="toggleContainer">
-                        <input is="emby-toggle" type="checkbox" id="chkShowIgnored" />
-                        <span>显示已忽略</span>
+                        <input is="emby-toggle" type="checkbox" id="chkNoIgnored" checked="checked" />
+                        <span>不显示忽略</span>
                     </label>
                     <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button"><span>查询</span></button>
+                    <div id="listStatus" class="ai-status ai-toolbar-status"></div>
                 </div>
-                <div id="listStatus" class="ai-status"></div>
             </div>
             <div id="itemsContainer"></div>
         </div>

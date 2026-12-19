@@ -9,9 +9,9 @@
             .ai-tab-count:empty { display: none; }
             .ai-tab-panel[hidden] { display: none !important; }
             .ai-card { border: 1px solid rgba(128,128,128,.22); border-radius: 12px; padding: 16px; margin-bottom: 14px; background: rgba(128,128,128,.05); }
-            .ai-toolbar { display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; }
-            .ai-toolbar-status { margin: 0; flex: 1 1 160px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-            @media (max-width: 900px) { .ai-toolbar { flex-wrap: wrap; } .ai-toolbar-status { flex-basis: 100%; } }
+            .ai-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+            .ai-toolbar-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+            .ai-toolbar-status { margin: 0; flex: 1 1 auto; min-width: 0; word-break: break-all; }
             .ai-toolbar .toggleContainer { margin: 0; }
             .ai-toolbar .selectContainer { margin: 0; }
             .ai-toolbar .inputContainer { margin: 0; }
@@ -142,6 +142,8 @@
                         <input is="emby-toggle" type="checkbox" id="chkNoIgnored" checked="checked" />
                         <span>不显示忽略</span>
                     </label>
+                </div>
+                <div class="ai-toolbar-actions">
                     <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button"><span>查询</span></button>
                     <div id="listStatus" class="ai-status ai-toolbar-status"></div>
                 </div>

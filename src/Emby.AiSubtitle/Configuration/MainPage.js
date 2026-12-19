@@ -20,6 +20,14 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             .replace(/'/g, '&#39;');
     }
 
+    function middleEllipsis(text, maxLen) {
+        text = String(text || '');
+        if (text.length <= maxLen) return text;
+        var keepStart = Math.floor(maxLen * 0.3);
+        var keepEnd = maxLen - keepStart - 1;
+        return text.slice(0, keepStart) + '…' + text.slice(text.length - keepEnd);
+    }
+
     function aiApi(method, path, body) {
         return new Promise(function (resolve, reject) {
             var url;
@@ -332,7 +340,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return '<div class="ai-list-item" data-item-id="' + esc(item.Id) + '">' +
             '<div class="ai-item-main">' +
             '<div class="ai-item-title">' + esc(title) + '</div>' +
-            '<div class="ai-item-path">' + esc(item.Path || '') + '</div>' +
+            '<div class="ai-item-path" title="' + esc(item.Path || '') + '">' + esc(middleEllipsis(item.Path || '', 80)) + '</div>' +
             '<div class="ai-badges">' + badges + '</div>' +
             '</div>' +
             '<div class="ai-item-actions">' +
@@ -627,10 +635,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 (active ? '任务进行中，取消后可删除' : '删除任务记录') + '"' +
                 (active ? ' disabled="disabled"' : '') + '><i class="md-icon ai-btn-icon">delete</i><span>删除</span></button>';
 
-            var progressHtml = '';
+            var progressRow = '';
             if (job.TotalCues > 0 || active || job.Status === 'completed') {
-                progressHtml = '<span class="ai-meta-item">进度：<progress class="ai-progress" max="100" value="' + percent + '"></progress> ' +
-                    percent + '%（' + (job.TranslatedCues || 0) + '/' + (job.TotalCues || 0) + '）</span>';
+                progressRow = '<div class="ai-job-progress-row">' +
+                    '<progress class="ai-progress" max="100" value="' + percent + '"></progress>' +
+                    '<span>' + percent + '%（' + (job.TranslatedCues || 0) + '/' + (job.TotalCues || 0) + '）</span>' +
+                    '</div>';
             }
 
             html += '<div class="ai-job-item" data-job-id="' + esc(job.Id) + '">' +
@@ -641,16 +651,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 '</div>' +
                 '<div class="ai-job-actions">' + actions + '</div>' +
                 '</div>' +
+                progressRow +
                 '<div class="ai-job-meta">' +
                 '<span class="ai-meta-item">开始时间：' + esc(formatDateTime(job.StartedAt || job.CreatedAt)) + '</span>' +
                 '<span class="ai-meta-item">目标语言：' + esc(job.TargetLanguage || '-') + '</span>' +
                 '<span class="ai-meta-item ai-token-item" title="输入 tokens：' + formatNumber(job.PromptTokens) + '"><i class="md-icon ai-meta-icon">login</i>' + formatNumber(job.PromptTokens) + '</span>' +
                 '<span class="ai-meta-item ai-token-item" title="输出 tokens：' + formatNumber(job.CompletionTokens) + '"><i class="md-icon ai-meta-icon">logout</i>' + formatNumber(job.CompletionTokens) + '</span>' +
                 '<span class="ai-meta-item ai-token-item" title="总计 tokens：' + formatNumber(job.TotalTokens) + '"><i class="md-icon ai-meta-icon">functions</i>' + formatNumber(job.TotalTokens) + '</span>' +
-                progressHtml +
                 '</div>';
             if (detail) {
-                html += '<div class="ai-job-detail">' + esc(detail) + '</div>';
+                html += '<div class="ai-job-detail" title="' + esc(detail) + '">' + esc(middleEllipsis(detail, 100)) + '</div>';
             }
             if (logOpen) {
                 var logLines = (job.Log && job.Log.length) ? job.Log.join('\n') : ((job.Error ? job.Error : '') || '暂无日志');

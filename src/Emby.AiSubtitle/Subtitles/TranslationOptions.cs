@@ -13,6 +13,7 @@ namespace Emby.AiSubtitle.Subtitles
         public int BatchSize { get; set; } = 40;
         public int MaxCharsPerRequest { get; set; } = 6000;
         public int TimeoutSeconds { get; set; } = 120;
+        public int Concurrency { get; set; } = 3;
 
         public static TranslationOptions FromConfiguration(PluginConfiguration config)
         {
@@ -22,10 +23,11 @@ namespace Emby.AiSubtitle.Subtitles
                 ApiKey = config.ApiKey ?? string.Empty,
                 Model = string.IsNullOrWhiteSpace(config.Model) ? "gpt-4o-mini" : config.Model.Trim(),
                 TargetLanguage = string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim(),
-                ExtraPrompt = string.IsNullOrWhiteSpace(config.ExtraPrompt) ? PluginConfiguration.DefaultExtraPrompt : config.ExtraPrompt.Trim(),
+                ExtraPrompt = (config.ExtraPrompt ?? string.Empty).Trim(),
                 BatchSize = config.BatchSize <= 0 ? 40 : config.BatchSize,
                 MaxCharsPerRequest = config.MaxCharsPerRequest <= 0 ? 6000 : config.MaxCharsPerRequest,
-                TimeoutSeconds = config.TimeoutSeconds <= 0 ? 120 : config.TimeoutSeconds
+                TimeoutSeconds = config.TimeoutSeconds <= 0 ? 120 : config.TimeoutSeconds,
+                Concurrency = config.TaskConcurrency < 1 ? 3 : Math.Min(10, config.TaskConcurrency)
             };
         }
     }

@@ -19,7 +19,6 @@ namespace Emby.AiSubtitle.Subtitles
     /// </summary>
     public class SubtitleTranslator
     {
-        private const int MaxBatchConcurrency = 3;
         private static readonly HttpClient SharedClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         private static readonly Regex LetterRegex = new Regex(@"\p{L}", RegexOptions.Compiled);
         private static readonly Regex FencedBlockRegex = new Regex(@"```(?:json)?\s*(.*?)```", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -382,8 +381,9 @@ namespace Emby.AiSubtitle.Subtitles
             if (batches.Count == 0)
                 return;
 
+            var concurrency = options.Concurrency < 1 ? 3 : Math.Min(10, options.Concurrency);
             using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
-            using (var semaphore = new SemaphoreSlim(MaxBatchConcurrency, MaxBatchConcurrency))
+            using (var semaphore = new SemaphoreSlim(concurrency, concurrency))
             {
                 var tasks = new List<Task>(batches.Count);
                 foreach (var currentBatch in batches)
@@ -496,7 +496,8 @@ namespace Emby.AiSubtitle.Subtitles
             var systemPrompt =
                 "You are a professional subtitle translator. Translate every subtitle line into " + targetName +
                 " (" + options.TargetLanguage + "). Auto-detect the source language. " +
-                "Keep meaning faithful, tone natural and appropriate, and each line concise for on-screen reading. " +
+                "Keep meaning faithful, use a natural conversational tone suitable for spoken dialogue, and keep each line concise for on-screen reading. " +
+                "Do not add a trailing period at the end of a translated line. " +
                 "Translate each entry as a subtitle fragment: do not merge, split, reorder, omit, or complete incomplete sentences. " +
                 "If a line is already in the target language, keep it unchanged. " +
                 "Keep existing line breaks (use \\n inside JSON strings) and translate names and terms consistently. " +

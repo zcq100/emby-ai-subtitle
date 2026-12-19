@@ -41,8 +41,8 @@ Emby 插件：当媒体缺少当前语言（目标语言）的字幕时，可以
 
 ### 从发布包安装
 
-1. 构建发布包（见下方“构建”），得到 `Emby.AiSubtitle.dll` 和 `Newtonsoft.Json.dll`（已打包在 `Emby.AiSubtitle.1.0.0.zip` 中）。
-2. 将这两个 DLL 放到 Emby 的 `plugins` 目录：
+1. 构建发布包（见下方“构建”），得到单个 `Emby.AiSubtitle.dll`（已打包在 `Emby.AiSubtitle.1.1.0.zip` 中，无外部依赖）。
+2. 将该 DLL 放到 Emby 的 `plugins` 目录：
    - Linux 系统安装：`/var/lib/emby/plugins/`（以实际配置为准）
    - Docker：`/config/plugins/`
    - Windows：`%AppData%\Emby-Server\programdata\plugins\`

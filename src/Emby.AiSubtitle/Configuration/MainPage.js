@@ -324,6 +324,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.AutoTranslateSkipFailed = view.querySelector('#chkAutoSkipFailed').checked;
             config.AutoTranslateSkipUntranslatable = view.querySelector('#chkAutoSkipUntranslatable').checked;
             config.AutoTranslateOnPlayback = view.querySelector('#chkAutoTranslateOnPlayback').checked;
+            if ((config.AutoTranslateMissing || config.AutoTranslateOnPlayback) &&
+                (!(config.Endpoint || '').trim() || !(config.Model || '').trim())) {
+                loading.hide();
+                setTestResult(view, false, '启用自动翻译前请先配置服务端点和模型。');
+                showToast('启用自动翻译前请先配置服务端点和模型', true);
+                return;
+            }
             return ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
                 view._aiSavedModel = config.Model;
                 setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage, 'zh-CN');
@@ -1338,6 +1345,21 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         view.querySelector('#btnUpdateNow').addEventListener('click', function () {
             selfUpdate(view);
+        });
+
+        ['chkAutoTranslateMissing', 'chkAutoTranslateOnPlayback'].forEach(function (id) {
+            var toggle = view.querySelector('#' + id);
+            if (!toggle) return;
+            toggle.addEventListener('change', function () {
+                if (!toggle.checked) return;
+                var endpoint = val(view, '#txtEndpoint').trim();
+                var model = getSelectedModel(view).trim();
+                if (!endpoint || !model) {
+                    toggle.checked = false;
+                    setTestResult(view, false, '启用自动翻译前请先配置服务端点和模型。');
+                    showToast('启用自动翻译前请先配置服务端点和模型', true);
+                }
+            });
         });
 
         view.querySelector('#btnTest').addEventListener('click', function () {

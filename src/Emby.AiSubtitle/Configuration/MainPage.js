@@ -631,14 +631,18 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
             html += '<div class="ai-job-item" data-job-id="' + esc(job.Id) + '">' +
                 '<div class="ai-job-head">' +
+                '<div class="ai-job-title-wrap">' +
                 '<div class="ai-job-title">' + esc(name || '') + '</div>' +
                 '<span class="ai-status-badge ' + statusClass + '">' + esc(status) + '</span>' +
+                '</div>' +
                 '<div class="ai-job-actions">' + actions + '</div>' +
                 '</div>' +
                 '<div class="ai-job-meta">' +
                 '<span class="ai-meta-item">开始时间：' + esc(formatDateTime(job.StartedAt || job.CreatedAt)) + '</span>' +
                 '<span class="ai-meta-item">目标语言：' + esc(job.TargetLanguage || '-') + '</span>' +
-                '<span class="ai-meta-item">Tokens：输入 ' + formatNumber(job.PromptTokens) + ' / 输出 ' + formatNumber(job.CompletionTokens) + ' / 共计 ' + formatNumber(job.TotalTokens) + '</span>' +
+                '<span class="ai-meta-item ai-token-item" title="输入 tokens：' + formatNumber(job.PromptTokens) + '"><i class="md-icon ai-meta-icon">login</i>' + formatNumber(job.PromptTokens) + '</span>' +
+                '<span class="ai-meta-item ai-token-item" title="输出 tokens：' + formatNumber(job.CompletionTokens) + '"><i class="md-icon ai-meta-icon">logout</i>' + formatNumber(job.CompletionTokens) + '</span>' +
+                '<span class="ai-meta-item ai-token-item" title="总计 tokens：' + formatNumber(job.TotalTokens) + '"><i class="md-icon ai-meta-icon">functions</i>' + formatNumber(job.TotalTokens) + '</span>' +
                 progressHtml +
                 '</div>';
             if (detail) {

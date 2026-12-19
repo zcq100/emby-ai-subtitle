@@ -2,10 +2,10 @@
 
 本项目的主要变更记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.3.0] - 2026-12-19
 
 ### 新增
-- 插件自更新：关于页检查到新版本后按钮显示“更新版本”，点击下载并替换插件 DLL，完成后弹窗提醒重启 Emby Server
+- 插件自更新：关于页检查到新版本后按钮显示“更新版本”，点击下载并校验插件压缩包、替换插件 DLL，完成后弹窗提醒重启 Emby Server
 
 ## [1.2.0] - 2026-12-19
 

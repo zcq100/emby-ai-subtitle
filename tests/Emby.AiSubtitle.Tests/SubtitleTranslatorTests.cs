@@ -7,7 +7,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Emby.AiSubtitle.Subtitles;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Emby.AiSubtitle.Tests
@@ -47,14 +48,14 @@ namespace Emby.AiSubtitle.Tests
 
         private static string ChatResponse(string content)
         {
-            var root = new JObject
+            var root = new JsonObject
             {
-                ["choices"] = new JArray
+                ["choices"] = new JsonArray
                 {
-                    new JObject { ["message"] = new JObject { ["role"] = "assistant", ["content"] = content } }
+                    new JsonObject { ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = content } }
                 }
             };
-            return root.ToString();
+            return root.ToJsonString();
         }
 
         [Fact]
@@ -131,12 +132,12 @@ namespace Emby.AiSubtitle.Tests
             {
                 capturedRequest = req;
                 capturedBody = body;
-                var userMsg = JObject.Parse(body)["messages"][1]["content"].ToString();
-                var input = JArray.Parse(userMsg);
-                var output = new JArray();
+                var userMsg = JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>();
+                var input = JsonNode.Parse(userMsg).AsArray();
+                var output = new JsonArray();
                 foreach (var item in input)
-                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "译:" + item["text"] });
-                return JsonResponse(ChatResponse(output.ToString()));
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "译:" + item["text"].GetValue<string>() });
+                return JsonResponse(ChatResponse(output.ToJsonString()));
             });
 
             var translator = new SubtitleTranslator(new HttpClient(handler));
@@ -178,11 +179,11 @@ namespace Emby.AiSubtitle.Tests
         {
             var handler = new FakeHandler((req, body, index) =>
             {
-                var input = JArray.Parse(JObject.Parse(body)["messages"][1]["content"].ToString());
-                var output = new JArray();
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                var output = new JsonArray();
                 foreach (var item in input)
-                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "T" + item["text"] });
-                return JsonResponse(ChatResponse(output.ToString()));
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["text"].GetValue<string>() });
+                return JsonResponse(ChatResponse(output.ToJsonString()));
             });
             var translator = new SubtitleTranslator(new HttpClient(handler));
             var doc = new SubtitleDocument();
@@ -207,14 +208,14 @@ namespace Emby.AiSubtitle.Tests
         {
             var handler = new FakeHandler((req, body, index) =>
             {
-                var input = JArray.Parse(JObject.Parse(body)["messages"][1]["content"].ToString());
-                var output = new JArray();
+                var input = JsonNode.Parse(JsonNode.Parse(body)["messages"][1]["content"].GetValue<string>()).AsArray();
+                var output = new JsonArray();
                 foreach (var item in input)
                 {
-                    if (index == 0 && item["id"].Value<int>() == 2) continue; // 第一次故意漏掉 id 2
-                    output.Add(new JObject { ["id"] = item["id"], ["text"] = "T" + item["id"] });
+                    if (index == 0 && item["id"].GetValue<int>() == 2) continue; // 第一次故意漏掉 id 2
+                    output.Add(new JsonObject { ["id"] = item["id"].GetValue<int>(), ["text"] = "T" + item["id"].GetValue<int>() });
                 }
-                return JsonResponse(ChatResponse(output.ToString()));
+                return JsonResponse(ChatResponse(output.ToJsonString()));
             });
             var translator = new SubtitleTranslator(new HttpClient(handler));
             var doc = new SubtitleDocument

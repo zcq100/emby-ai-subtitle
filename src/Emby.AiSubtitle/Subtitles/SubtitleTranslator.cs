@@ -5,11 +5,12 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace Emby.AiSubtitle.Subtitles
 {
@@ -22,6 +23,10 @@ namespace Emby.AiSubtitle.Subtitles
         private static readonly Regex LetterRegex = new Regex(@"\p{L}", RegexOptions.Compiled);
         private static readonly Regex FencedBlockRegex = new Regex(@"```(?:json)?\s*(.*?)```", RegexOptions.Compiled | RegexOptions.Singleline);
         private static readonly Regex PipeLineRegex = new Regex(@"^\s*(\d+)\s*(?:\|\|\||\t)\s*(.*)$", RegexOptions.Compiled | RegexOptions.Multiline);
+        private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
 
         private readonly HttpClient _httpClient;
 
@@ -181,9 +186,9 @@ namespace Emby.AiSubtitle.Subtitles
         /// <summary>测试端点、Key 和模型是否可用。</summary>
         public async Task<string> TestConnectionAsync(TranslationOptions options, CancellationToken cancellationToken)
         {
-            var messages = new JArray
+            var messages = new JsonArray
             {
-                new JObject { ["role"] = "user", ["content"] = "Connectivity test. Reply with OK." }
+                new JsonObject { ["role"] = "user", ["content"] = "Connectivity test. Reply with OK." }
             };
             var content = await SendChatAsync(options, messages, 0, 16, cancellationToken).ConfigureAwait(false);
             return content;
@@ -260,52 +265,71 @@ namespace Emby.AiSubtitle.Subtitles
 
         public static List<string> ParseModelsResponse(string responseText)
         {
-            JToken root;
+            JsonDocument doc;
             try
             {
-                root = JToken.Parse((responseText ?? string.Empty).Trim());
+                doc = JsonDocument.Parse((responseText ?? string.Empty).Trim());
             }
             catch (Exception ex)
             {
                 throw new TranslationException("模型列表响应不是合法 JSON: " + Truncate(responseText, 200), false, ex);
             }
 
-            var array = root as JArray;
-            if (array == null && root is JObject obj)
+            using (doc)
             {
-                var data = obj["data"] ?? obj["models"] ?? obj["result"];
-                array = data as JArray;
-            }
-
-            var models = new List<string>();
-            if (array != null)
-            {
-                foreach (var token in array)
+                var root = doc.RootElement;
+                JsonElement? array = null;
+                if (root.ValueKind == JsonValueKind.Array)
                 {
-                    string id = null;
-                    if (token.Type == JTokenType.String)
-                    {
-                        id = token.ToString();
-                    }
-                    else if (token is JObject item)
-                    {
-                        var idToken = item["id"] ?? item["name"] ?? item["model"];
-                        if (idToken != null && idToken.Type == JTokenType.String)
-                            id = idToken.ToString();
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(id))
-                        models.Add(id.Trim());
+                    array = root;
                 }
-            }
+                else if (root.ValueKind == JsonValueKind.Object)
+                {
+                    JsonElement data;
+                    if (TryGetPropertyIgnoreCase(root, "data", out data) ||
+                        TryGetPropertyIgnoreCase(root, "models", out data) ||
+                        TryGetPropertyIgnoreCase(root, "result", out data))
+                    {
+                        if (data.ValueKind == JsonValueKind.Array)
+                            array = data;
+                    }
+                }
 
-            var result = models
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (result.Count == 0)
-                throw new TranslationException("未获取到可用模型列表。");
-            return result;
+                var models = new List<string>();
+                if (array.HasValue)
+                {
+                    foreach (var token in array.Value.EnumerateArray())
+                    {
+                        string id = null;
+                        if (token.ValueKind == JsonValueKind.String)
+                        {
+                            id = token.GetString();
+                        }
+                        else if (token.ValueKind == JsonValueKind.Object)
+                        {
+                            JsonElement idElement;
+                            if (TryGetPropertyIgnoreCase(token, "id", out idElement) ||
+                                TryGetPropertyIgnoreCase(token, "name", out idElement) ||
+                                TryGetPropertyIgnoreCase(token, "model", out idElement))
+                            {
+                                if (idElement.ValueKind == JsonValueKind.String)
+                                    id = idElement.GetString();
+                            }
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(id))
+                            models.Add(id.Trim());
+                    }
+                }
+
+                var result = models
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (result.Count == 0)
+                    throw new TranslationException("未获取到可用模型列表。");
+                return result;
+            }
         }
 
         public async Task TranslateDocumentAsync(
@@ -406,20 +430,20 @@ namespace Emby.AiSubtitle.Subtitles
             if (!string.IsNullOrWhiteSpace(options.ExtraPrompt))
                 systemPrompt += " Additional requirements: " + options.ExtraPrompt.Trim();
 
-            var inputArray = new JArray();
+            var inputArray = new JsonArray();
             foreach (var cue in cues)
             {
-                inputArray.Add(new JObject
+                inputArray.Add(new JsonObject
                 {
                     ["id"] = cue.Id,
                     ["text"] = cue.Text
                 });
             }
 
-            var messages = new JArray
+            var messages = new JsonArray
             {
-                new JObject { ["role"] = "system", ["content"] = systemPrompt },
-                new JObject { ["role"] = "user", ["content"] = inputArray.ToString(Formatting.None) }
+                new JsonObject { ["role"] = "system", ["content"] = systemPrompt },
+                new JsonObject { ["role"] = "user", ["content"] = inputArray.ToJsonString(JsonOptions) }
             };
 
             var content = await SendChatAsync(options, messages, 0.2, 0, ct).ConfigureAwait(false);
@@ -432,23 +456,23 @@ namespace Emby.AiSubtitle.Subtitles
 
         private async Task<string> SendChatAsync(
             TranslationOptions options,
-            JArray messages,
+            JsonArray messages,
             double temperature,
             int maxTokens,
             CancellationToken ct)
         {
             var url = BuildChatCompletionsUrl(options.Endpoint);
-            var payload = new JObject
+            var payload = new JsonObject
             {
                 ["model"] = options.Model,
-                ["messages"] = messages,
+                ["messages"] = messages.DeepClone(),
                 ["temperature"] = temperature,
                 ["stream"] = false
             };
             if (maxTokens > 0)
                 payload["max_tokens"] = maxTokens;
 
-            var body = payload.ToString(Formatting.None);
+            var body = payload.ToJsonString(JsonOptions);
             Exception lastError = null;
 
             for (var attempt = 0; attempt < 3; attempt++)
@@ -504,35 +528,76 @@ namespace Emby.AiSubtitle.Subtitles
 
         public static string ExtractMessageContent(string responseText)
         {
-            JObject root;
+            JsonDocument doc;
             try
             {
-                root = JObject.Parse(responseText);
+                doc = JsonDocument.Parse(responseText);
             }
             catch (Exception ex)
             {
                 throw new TranslationException("AI 服务返回的不是合法 JSON: " + Truncate(responseText, 200), false, ex);
             }
 
-            var error = root["error"];
-            if (error != null)
+            using (doc)
             {
-                var msg = error["message"]?.ToString() ?? error.ToString();
-                throw new TranslationException("AI 服务返回错误: " + Truncate(msg, 400));
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new TranslationException("AI 服务响应格式不正确。");
+
+                JsonElement errorElement;
+                if (root.TryGetProperty("error", out errorElement) && errorElement.ValueKind != JsonValueKind.Null && errorElement.ValueKind != JsonValueKind.Undefined)
+                {
+                    string msg = null;
+                    if (errorElement.ValueKind == JsonValueKind.Object)
+                    {
+                        JsonElement messageElement;
+                        if (errorElement.TryGetProperty("message", out messageElement) && messageElement.ValueKind == JsonValueKind.String)
+                            msg = messageElement.GetString();
+                    }
+                    if (string.IsNullOrEmpty(msg))
+                        msg = errorElement.GetRawText();
+                    throw new TranslationException("AI 服务返回错误: " + Truncate(msg, 400));
+                }
+
+                JsonElement choices;
+                if (!root.TryGetProperty("choices", out choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                    throw new TranslationException("AI 服务响应中缺少 choices[0].message.content。");
+
+                JsonElement first = choices[0];
+                JsonElement message, content;
+                if (first.ValueKind != JsonValueKind.Object ||
+                    !first.TryGetProperty("message", out message) ||
+                    message.ValueKind != JsonValueKind.Object ||
+                    !message.TryGetProperty("content", out content))
+                    throw new TranslationException("AI 服务响应中缺少 choices[0].message.content。");
+
+                if (content.ValueKind == JsonValueKind.String)
+                    return content.GetString();
+
+                // 兼容部分服务把 content 返回为分段数组
+                if (content.ValueKind == JsonValueKind.Array)
+                {
+                    var sb = new StringBuilder();
+                    foreach (var part in content.EnumerateArray())
+                    {
+                        if (part.ValueKind == JsonValueKind.Object)
+                        {
+                            JsonElement text;
+                            if (part.TryGetProperty("text", out text) && text.ValueKind == JsonValueKind.String)
+                                sb.Append(text.GetString());
+                            else
+                                sb.Append(part.GetRawText());
+                        }
+                        else if (part.ValueKind == JsonValueKind.String)
+                        {
+                            sb.Append(part.GetString());
+                        }
+                    }
+                    return sb.ToString();
+                }
+
+                return content.GetRawText();
             }
-
-            var content = root.SelectToken("choices[0].message.content");
-            if (content == null)
-                throw new TranslationException("AI 服务响应中缺少 choices[0].message.content。");
-
-            if (content.Type == JTokenType.String)
-                return content.ToString();
-
-            // 兼容部分服务把 content 返回为分段数组
-            if (content is JArray arr)
-                return string.Concat(arr.Select(x => x["text"]?.ToString() ?? x.ToString()));
-
-            return content.ToString();
         }
 
         public static Dictionary<int, string> ParseTranslationResponse(string content)
@@ -553,29 +618,42 @@ namespace Emby.AiSubtitle.Subtitles
                 var json = cleaned.Substring(start, end - start + 1);
                 try
                 {
-                    var array = JArray.Parse(json);
-                    var position = 0;
-                    foreach (var token in array)
+                    using (var doc = JsonDocument.Parse(json))
                     {
-                        position++;
-                        if (token is JObject obj)
+                        if (doc.RootElement.ValueKind == JsonValueKind.Array)
                         {
-                            var idToken = obj["id"] ?? obj["Id"] ?? obj["index"];
-                            var textToken = obj["text"] ?? obj["Text"] ?? obj["translation"] ?? obj["translated"];
-                            if (idToken == null || textToken == null) continue;
-                            int id;
-                            if (!int.TryParse(idToken.ToString(), out id)) continue;
-                            var text = textToken.Type == JTokenType.String ? textToken.ToString() : textToken.ToString(Formatting.None);
-                            if (!string.IsNullOrWhiteSpace(text))
-                                result[id] = text;
-                        }
-                        else if (token.Type == JTokenType.String)
-                        {
-                            result[position] = token.ToString();
+                            var position = 0;
+                            foreach (var token in doc.RootElement.EnumerateArray())
+                            {
+                                position++;
+                                if (token.ValueKind == JsonValueKind.Object)
+                                {
+                                    JsonElement idElement, textElement;
+                                    int id;
+                                    if (!TryGetPropertyIgnoreCase(token, "id", out idElement) &&
+                                        !TryGetPropertyIgnoreCase(token, "index", out idElement))
+                                        continue;
+                                    if (!TryGetPropertyIgnoreCase(token, "text", out textElement) &&
+                                        !TryGetPropertyIgnoreCase(token, "translation", out textElement) &&
+                                        !TryGetPropertyIgnoreCase(token, "translated", out textElement))
+                                        continue;
+                                    if (!TryParseInt(idElement, out id))
+                                        continue;
+                                    var text = textElement.ValueKind == JsonValueKind.String
+                                        ? textElement.GetString()
+                                        : textElement.GetRawText();
+                                    if (!string.IsNullOrWhiteSpace(text))
+                                        result[id] = text;
+                                }
+                                else if (token.ValueKind == JsonValueKind.String)
+                                {
+                                    result[position] = token.GetString();
+                                }
+                            }
+                            if (result.Count > 0)
+                                return result;
                         }
                     }
-                    if (result.Count > 0)
-                        return result;
                 }
                 catch (JsonException)
                 {
@@ -596,6 +674,35 @@ namespace Emby.AiSubtitle.Subtitles
             }
 
             return result;
+        }
+
+        private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+        {
+            if (obj.ValueKind == JsonValueKind.Object)
+            {
+                if (obj.TryGetProperty(name, out value))
+                    return true;
+                foreach (var prop in obj.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = prop.Value;
+                        return true;
+                    }
+                }
+            }
+            value = default(JsonElement);
+            return false;
+        }
+
+        private static bool TryParseInt(JsonElement element, out int value)
+        {
+            if (element.ValueKind == JsonValueKind.Number)
+                return element.TryGetInt32(out value);
+            if (element.ValueKind == JsonValueKind.String)
+                return int.TryParse(element.GetString(), out value);
+            value = 0;
+            return false;
         }
 
         private static string Truncate(string value, int maxLength)

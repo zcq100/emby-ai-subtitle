@@ -9,7 +9,8 @@
             .ai-tab-count:empty { display: none; }
             .ai-tab-panel[hidden] { display: none !important; }
             .ai-card { border: 1px solid rgba(128,128,128,.22); border-radius: 12px; padding: 16px; margin-bottom: 14px; background: rgba(128,128,128,.05); }
-            .ai-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+            .ai-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+            .ai-toolbar .toggleContainer { margin: 0; }
             .ai-toolbar .inputContainer { margin: 0; }
             .ai-status { font-size: 13px; margin: 10px 0 8px; min-height: 18px; word-break: break-all; }
             .ai-status.err { color: #e53935; }
@@ -30,6 +31,7 @@
             .ai-badge-warn { background: rgba(245,124,0,.16); color: #f57c00; }
             .ai-badge-err { background: rgba(198,40,40,.16); color: #e53935; }
             .ai-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+            .ai-item-actions .emby-button { min-width: 0; }
             .ai-select { min-width: 190px; max-width: 300px; }
             .ai-section-title { font-weight: 600; font-size: 15px; margin: 0 0 14px; }
             .ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 18px; }
@@ -45,7 +47,8 @@
             .ai-test-result { font-size: 13px; white-space: pre-wrap; word-break: break-all; min-height: 18px; }
             .ai-hint { font-size: 12px; margin-top: 4px; word-break: break-all; opacity: .75; }
             .ai-hint.err { color: #e53935; opacity: 1; }
-            .ai-model-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+            .ai-model-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+            .ai-model-row .emby-button { min-width: 0; }
             .ai-model-row .selectContainer { flex: 2 1 240px; min-width: 200px; }
             .ai-model-row .inputContainer { flex: 1 1 160px; min-width: 140px; }
             .ai-prompt-label { display: block; width: 100%; }
@@ -53,7 +56,8 @@
             .ai-job-item { border: 1px solid rgba(128,128,128,.2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: rgba(128,128,128,.04); }
             .ai-job-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
             .ai-job-title { font-weight: 600; word-break: break-all; flex: 1 1 200px; min-width: 140px; }
-            .ai-job-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+            .ai-job-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+            .ai-job-actions .emby-button { min-width: 0; padding: 4px 12px; margin: 0; }
             .ai-status-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; background: rgba(128,128,128,.2); }
             .ai-status-completed { background: rgba(46,125,50,.2); color: #43a047; }
             .ai-status-failed { background: rgba(198,40,40,.2); color: #e53935; }
@@ -105,11 +109,11 @@
                     <div class="inputContainer" style="min-width:200px;flex:1 1 260px;">
                         <input is="emby-input" type="text" id="txtSearch" label="搜索片名" />
                     </div>
-                    <label class="toggleContainer" style="margin-bottom:10px;">
+                    <label class="toggleContainer">
                         <input is="emby-toggle" type="checkbox" id="chkOnlyMissing" checked="checked" />
                         <span>仅显示缺少目标语言字幕</span>
                     </label>
-                    <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button" style="margin-bottom:8px;"><span>查询</span></button>
+                    <button is="emby-button" type="button" id="btnSearch" class="raised button-submit emby-button"><span>查询</span></button>
                 </div>
                 <div id="listStatus" class="ai-status"></div>
             </div>
@@ -149,9 +153,13 @@
                         <div class="inputContainer">
                             <input is="emby-input" type="text" id="txtDefaultTargetLanguage" label="默认目标语言" placeholder="zh-CN" />
                         </div>
-                        <button is="emby-button" type="button" id="btnRefreshModels" class="raised button-alt emby-button" style="margin-bottom:8px;"><span>刷新模型</span></button>
+                        <button is="emby-button" type="button" id="btnRefreshModels" class="raised button-alt emby-button"><span>刷新模型</span></button>
                     </div>
                     <div id="modelStatus" class="ai-hint" hidden></div>
+                    <div class="ai-actions" style="margin-top:12px;">
+                        <button is="emby-button" type="button" id="btnTest" class="raised button-alt emby-button"><span>测试连接</span></button>
+                        <div id="testResult" class="ai-test-result" style="margin-top:0;flex:1 1 240px;"></div>
+                    </div>
                     <div class="inputContainer" style="margin-bottom:0;margin-top:12px;">
                         <label class="ai-prompt-label">
                             <textarea is="emby-textarea" rows="3" id="txtExtraPrompt" label="附加翻译要求（可选）" placeholder="例如：人名保留英文原文；语气口语化。"></textarea>
@@ -191,9 +199,7 @@
 
                 <div class="ai-card">
                     <div class="ai-actions" style="margin-top:0;">
-                        <button is="emby-button" type="button" id="btnTest" class="raised button-alt emby-button"><span>测试连接</span></button>
                         <button is="emby-button" type="submit" id="btnSave" class="raised button-submit emby-button"><span>保存设置</span></button>
-                        <div id="testResult" class="ai-test-result" style="flex:1 1 240px;"></div>
                     </div>
                 </div>
             </form>

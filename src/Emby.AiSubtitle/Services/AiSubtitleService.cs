@@ -41,8 +41,8 @@ namespace Emby.AiSubtitle.Services
                     ? (string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim())
                     : request.TargetLanguage.Trim();
                 var onlyMissing = request.OnlyMissing ?? true;
-                var inspector = new MediaInspector(Plugin.Instance.Host, _logger);
-                var page = inspector.Query(targetLanguage, request.Search, onlyMissing, request.StartIndex ?? 0, request.Limit ?? 50);
+                var inspector = new MediaInspector(Plugin.Instance.Host, _logger, Plugin.Instance.IgnoreList);
+                var page = inspector.Query(targetLanguage, request.Search, onlyMissing, request.StartIndex ?? 0, request.Limit ?? 50, request.IncludeIgnored ?? false);
                 return new ItemsResponse
                 {
                     Success = true,
@@ -237,6 +237,28 @@ namespace Emby.AiSubtitle.Services
             {
                 _logger?.ErrorException("AI Subtitle: 读取字幕对比失败", ex);
                 return new CompareResponse { Success = false, Error = ex.Message };
+            }
+        }
+
+        public object Post(IgnoreRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null)
+                return new IgnoreResponse { Success = false, Error = authError };
+
+            var key = request.Key != null ? request.Key.Trim() : string.Empty;
+            if (key.Length == 0 || (!key.StartsWith("item:", StringComparison.OrdinalIgnoreCase) && !key.StartsWith("series:", StringComparison.OrdinalIgnoreCase)))
+                return new IgnoreResponse { Success = false, Error = "无效的忽略项。" };
+
+            try
+            {
+                Plugin.Instance.IgnoreList.Set(key, request.Ignore);
+                return new IgnoreResponse { Success = true, Keys = Plugin.Instance.IgnoreList.GetAll() };
+            }
+            catch (Exception ex)
+            {
+                _logger?.ErrorException("AI Subtitle: 更新忽略清单失败", ex);
+                return new IgnoreResponse { Success = false, Error = ex.Message };
             }
         }
 

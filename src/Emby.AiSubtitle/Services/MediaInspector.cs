@@ -31,6 +31,8 @@ namespace Emby.AiSubtitle.Services
         public string Id { get; set; }
         public string Name { get; set; }
         public string SeriesName { get; set; }
+        public string SeriesId { get; set; }
+        public bool IsIgnored { get; set; }
         public int? SeasonNumber { get; set; }
         public int? EpisodeNumber { get; set; }
         public string ItemType { get; set; }
@@ -56,14 +58,16 @@ namespace Emby.AiSubtitle.Services
 
         private readonly IApplicationHost _host;
         private readonly ILogger _logger;
+        private readonly IgnoreList _ignoreList;
 
-        public MediaInspector(IApplicationHost host, ILogger logger)
+        public MediaInspector(IApplicationHost host, ILogger logger, IgnoreList ignoreList = null)
         {
             _host = host;
             _logger = logger;
+            _ignoreList = ignoreList;
         }
 
-        public ItemsPageResult Query(string targetLanguage, string search, bool onlyMissing, int startIndex, int limit)
+        public ItemsPageResult Query(string targetLanguage, string search, bool onlyMissing, int startIndex, int limit, bool includeIgnored = false)
         {
             if (startIndex < 0) startIndex = 0;
             if (limit <= 0 || limit > 200) limit = 50;
@@ -134,7 +138,10 @@ namespace Emby.AiSubtitle.Services
                         continue;
                     }
 
-                    if (onlyMissing && (info.HasTargetSubtitle || info.HasAiSubtitle))
+                    if (!includeIgnored && info.IsIgnored)
+                        continue;
+
+                    if (onlyMissing && (info.HasTargetSubtitle || info.HasAiSubtitle) && !(includeIgnored && info.IsIgnored))
                         continue;
 
                     if (matchedCount >= startIndex && result.Items.Count < limit)
@@ -208,8 +215,16 @@ namespace Emby.AiSubtitle.Services
             if (episode != null)
             {
                 info.SeriesName = episode.SeriesName;
+                info.SeriesId = episode.SeriesId > 0 ? episode.SeriesId.ToString() : null;
                 info.SeasonNumber = episode.ParentIndexNumber;
                 info.EpisodeNumber = episode.IndexNumber;
+            }
+
+            if (_ignoreList != null)
+            {
+                info.IsIgnored = _ignoreList.Contains("item:" + info.Id) ||
+                    (!string.IsNullOrEmpty(info.SeriesId) && _ignoreList.Contains("series:" + info.SeriesId)) ||
+                    (episode != null && !string.IsNullOrEmpty(info.SeriesName) && _ignoreList.Contains("series:" + info.SeriesName));
             }
 
             try

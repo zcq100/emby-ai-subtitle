@@ -76,6 +76,27 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return isNaN(v) ? def : v;
     }
 
+    function setSelectValue(select, value, fallback) {
+        if (!select) return;
+        var v = value || fallback || '';
+        var exists = false;
+        for (var i = 0; i < select.options.length; i++) {
+            if (select.options[i].value === v) { exists = true; break; }
+        }
+        if (!exists && v) {
+            var opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = v;
+            select.appendChild(opt);
+        }
+        select.value = v;
+    }
+
+    function getTargetLanguage(view) {
+        var el = view.querySelector('#selTargetLanguage');
+        return el && el.value ? el.value : 'zh-CN';
+    }
+
     function setListStatus(view, text, isError) {
         var el = view.querySelector('#listStatus');
         if (!el) return;
@@ -151,15 +172,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         populateModelSelect(view, view._aiModels || [], view._aiSavedModel);
         view._aiModelsKey = null;
         setModelStatus(view, '', false);
-        view.querySelector('#txtDefaultTargetLanguage').value = config.TargetLanguage || 'zh-CN';
+        setSelectValue(view.querySelector('#selDefaultTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
         view.querySelector('#txtExtraPrompt').value = config.ExtraPrompt || '';
         view.querySelector('#txtBatchSize').value = config.BatchSize || 40;
         view.querySelector('#txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
-        var manageLang = view.querySelector('#txtTargetLanguage');
-        if (manageLang && !manageLang.value) manageLang.value = config.TargetLanguage || 'zh-CN';
     }
 
     function loadModels(view, force) {
@@ -216,7 +235,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.Endpoint = val(view, '#txtEndpoint').trim();
             config.ApiKey = val(view, '#txtApiKey');
             config.Model = getSelectedModel(view).trim();
-            config.TargetLanguage = val(view, '#txtDefaultTargetLanguage').trim() || 'zh-CN';
+            config.TargetLanguage = val(view, '#selDefaultTargetLanguage').trim() || 'zh-CN';
             config.ExtraPrompt = val(view, '#txtExtraPrompt');
             config.BatchSize = intVal(view, '#txtBatchSize', 40);
             config.MaxCharsPerRequest = intVal(view, '#txtMaxCharsPerRequest', 6000);
@@ -225,8 +244,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
             return ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
                 view._aiSavedModel = config.Model;
-                var manageLang = view.querySelector('#txtTargetLanguage');
-                if (manageLang) manageLang.value = config.TargetLanguage;
+                setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage, 'zh-CN');
                 if (Dashboard && Dashboard.processPluginConfigurationUpdateResult) {
                     Dashboard.processPluginConfigurationUpdateResult(result);
                 } else {
@@ -270,6 +288,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     function buildItemHtml(item, visibleSubs, subtitleCount, title) {
         var badges = '';
+        if (item.IsIgnored) {
+            badges += '<span class="ai-badge ai-badge-ignored">已忽略</span>';
+        }
         if (item.HasTargetSubtitle) {
             badges += '<span class="ai-badge ai-badge-ok">已有目标语言字幕</span>';
         }
@@ -302,6 +323,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         var canTranslate = visibleSubs.some(function (s) { return s.IsText; });
         var disabled = !canTranslate;
+        var ignoreBtn = '<button type="button" class="raised button-alt emby-button ai-ignore-btn" data-item-id="' + esc(item.Id) + '">' +
+            (item.IsIgnored ? '取消忽略' : '忽略') + '</button>';
         return '<div class="ai-list-item" data-item-id="' + esc(item.Id) + '">' +
             '<div class="ai-item-main">' +
             '<div class="ai-item-title">' + esc(title) + '</div>' +
@@ -310,6 +333,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             '</div>' +
             '<div class="ai-item-actions">' +
             '<select class="ai-select emby-select emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
+            ignoreBtn +
             '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
             '</div>' +
             '</div>';
@@ -326,18 +350,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return (se ? se + ' ' : '') + (item.Name || '');
     }
 
-    function renderItems(view, data) {
-        var container = view.querySelector('#itemsContainer');
-        var items = data.Items || [];
-        view._aiLastItemsData = data;
-        if (!items.length) {
-            container.innerHTML = '<div class="ai-card ai-empty">没有找到符合条件的影片/剧集。<br/>可以尝试取消勾选“仅显示缺少目标语言字幕”或清空搜索词后再查询。</div>';
-            return;
-        }
-
-        var targetLang = val(view, '#txtTargetLanguage').trim() || 'zh-CN';
-        var targetIsChinese = isChineseTarget(targetLang);
-
+    function buildGroups(items, targetIsChinese) {
         var groups = [];
         var seriesGroups = {};
         items.forEach(function (item) {
@@ -347,10 +360,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             });
             var entry = { item: item, visibleSubs: visibleSubs, subtitleCount: subtitleCount };
             if (item.SeriesName) {
-                var key = item.SeriesName;
+                var key = item.SeriesId || item.SeriesName;
                 var g = seriesGroups[key];
                 if (!g) {
-                    g = { seriesName: key, episodes: [] };
+                    g = { seriesName: item.SeriesName, seriesKey: key, episodes: [] };
                     seriesGroups[key] = g;
                     groups.push(g);
                 }
@@ -359,14 +372,29 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 groups.push({ movie: entry });
             }
         });
+        return groups;
+    }
 
+    function renderGroups(view, groups, targetLanguage) {
+        var container = view.querySelector('#itemsContainer');
+        view._aiLastGroups = groups;
+        view._aiLastTargetLanguage = targetLanguage;
+        if (!groups.length) {
+            container.innerHTML = '<div class="ai-card ai-empty">没有找到符合条件的影片/剧集。<br/>可以尝试取消勾选“仅显示缺少目标语言字幕”或清空搜索词后再查询。</div>';
+            return;
+        }
+
+        var itemMap = {};
+        view._aiItemMap = itemMap;
         view._aiSeriesKeys = [];
         var html = '';
         groups.forEach(function (g) {
             if (g.movie) {
+                itemMap[g.movie.item.Id] = g.movie.item;
                 html += buildItemHtml(g.movie.item, g.movie.visibleSubs, g.movie.subtitleCount, formatTitle(g.movie.item));
                 return;
             }
+            g.episodes.forEach(function (e) { itemMap[e.item.Id] = e.item; });
             if (g.episodes.length === 1) {
                 var single = g.episodes[0];
                 html += buildItemHtml(single.item, single.visibleSubs, single.subtitleCount, formatTitle(single.item));
@@ -374,8 +402,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             }
 
             var seriesIdx = view._aiSeriesKeys.length;
-            view._aiSeriesKeys.push(g.seriesName);
-            var expanded = !!(view._aiExpandedSeries && view._aiExpandedSeries[g.seriesName]);
+            view._aiSeriesKeys.push(g.seriesKey);
+            var expanded = !!(view._aiExpandedSeries && view._aiExpandedSeries[g.seriesKey]);
+            var allIgnored = g.episodes.every(function (e) { return !!e.item.IsIgnored; });
             var translateCount = g.episodes.filter(function (e) {
                 return e.visibleSubs.some(function (s) { return s.IsText; });
             }).length;
@@ -384,9 +413,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 '<div class="ai-series-head">' +
                 '<div class="ai-series-title">' + esc(g.seriesName) + '</div>' +
                 '<span class="ai-badge">共 ' + g.episodes.length + ' 集</span>' +
+                (allIgnored ? '<span class="ai-badge ai-badge-ignored">已忽略</span>' : '') +
                 (translateCount > 0
                     ? '<span class="ai-badge ai-badge-ai">' + translateCount + ' 集可翻译</span>'
                     : '<span class="ai-badge ai-badge-warn">无可翻译字幕</span>') +
+                '<button type="button" class="raised button-alt emby-button ai-ignore-series-btn" data-series-idx="' + seriesIdx + '">' +
+                (allIgnored ? '取消忽略' : '忽略剧集') + '</button>' +
                 '<button type="button" class="raised button-alt emby-button ai-series-toggle" data-series-idx="' + seriesIdx + '">' +
                 (expanded ? '收起' : '展开（' + g.episodes.length + '）') + '</button>' +
                 '</div>' +
@@ -401,34 +433,55 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     }
 
     function loadItems(view) {
-        var targetLanguage = val(view, '#txtTargetLanguage').trim();
+        var targetLanguage = getTargetLanguage(view);
         var search = val(view, '#txtSearch').trim();
         var onlyMissing = view.querySelector('#chkOnlyMissing').checked;
-        var url = 'AiSubtitle/Items?Limit=50&StartIndex=0' +
-            '&TargetLanguage=' + encodeURIComponent(targetLanguage) +
-            '&Search=' + encodeURIComponent(search) +
-            '&OnlyMissing=' + (onlyMissing ? 'true' : 'false');
+        var includeIgnored = view.querySelector('#chkShowIgnored').checked;
+        var targetIsChinese = isChineseTarget(targetLanguage);
+        var maxGroups = 50;
+        var pageSize = 200;
+        var collected = [];
+        var startIndex = 0;
         view._aiItemsLoaded = true;
         setListStatus(view, '正在查询媒体库...', false);
         view.querySelector('#itemsContainer').innerHTML = '';
         loading.show();
-        return aiApi('GET', url).then(function (data) {
-            loading.hide();
-            if (!data || !data.Success) {
-                setListStatus(view, '查询失败: ' + ((data && data.Error) || '未知错误'), true);
-                return;
-            }
-            renderItems(view, data);
-            var count = (data.Items || []).length;
-            if (!data.Exhausted && count >= 50) {
-                setListStatus(view, '显示前 ' + count + ' 条结果，可使用搜索缩小范围。', false);
-            } else {
-                setListStatus(view, '共 ' + (data.TotalCount || count) + ' 条。', false);
-            }
-        }, function (err) {
-            loading.hide();
-            setListStatus(view, '查询失败: ' + (err && err.message ? err.message : err), true);
-        });
+
+        function fetchNext() {
+            var url = 'AiSubtitle/Items?Limit=' + pageSize + '&StartIndex=' + startIndex +
+                '&TargetLanguage=' + encodeURIComponent(targetLanguage) +
+                '&Search=' + encodeURIComponent(search) +
+                '&OnlyMissing=' + (onlyMissing ? 'true' : 'false') +
+                '&IncludeIgnored=' + (includeIgnored ? 'true' : 'false');
+            return aiApi('GET', url).then(function (data) {
+                if (!data || !data.Success) {
+                    loading.hide();
+                    setListStatus(view, '查询失败: ' + ((data && data.Error) || '未知错误'), true);
+                    return;
+                }
+                var pageItems = data.Items || [];
+                collected = collected.concat(pageItems);
+                startIndex += pageItems.length;
+                var groups = buildGroups(collected, targetIsChinese);
+                if (groups.length < maxGroups && !data.Exhausted && pageItems.length >= pageSize && startIndex < 2000) {
+                    return fetchNext();
+                }
+                loading.hide();
+                var total = groups.length;
+                var visible = groups.slice(0, maxGroups);
+                renderGroups(view, visible, targetLanguage);
+                if (total > maxGroups) {
+                    setListStatus(view, '显示前 ' + maxGroups + ' 条结果，可使用搜索缩小范围。', false);
+                } else {
+                    setListStatus(view, '共 ' + total + ' 条。', false);
+                }
+            }, function (err) {
+                loading.hide();
+                setListStatus(view, '查询失败: ' + (err && err.message ? err.message : err), true);
+            });
+        }
+
+        return fetchNext();
     }
 
     function submitTranslate(view, btn) {
@@ -441,7 +494,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             sourceIndex = parseInt(select.value, 10);
             if (isNaN(sourceIndex)) sourceIndex = null;
         }
-        var targetLanguage = val(view, '#txtTargetLanguage').trim();
+        var targetLanguage = getTargetLanguage(view);
         btn.disabled = true;
         btn.textContent = '提交中...';
         aiApi('POST', 'AiSubtitle/Translate', {
@@ -726,13 +779,64 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 if (key) {
                     view._aiExpandedSeries = view._aiExpandedSeries || {};
                     view._aiExpandedSeries[key] = !view._aiExpandedSeries[key];
-                    if (view._aiLastItemsData) renderItems(view, view._aiLastItemsData);
+                    if (view._aiLastGroups) renderGroups(view, view._aiLastGroups, view._aiLastTargetLanguage);
                 }
                 return;
             }
+
+            var ignoreSeriesBtn = e.target.closest ? e.target.closest('.ai-ignore-series-btn') : null;
+            if (ignoreSeriesBtn) {
+                var sIdx = parseInt(ignoreSeriesBtn.getAttribute('data-series-idx'), 10);
+                var seriesKey = (view._aiSeriesKeys || [])[sIdx];
+                var group = (view._aiLastGroups || [])[sIdx];
+                if (!seriesKey || !group || !group.episodes || !group.episodes.length) return;
+                var allIgnored = group.episodes.every(function (en) { return !!en.item.IsIgnored; });
+                ignoreSeriesBtn.disabled = true;
+                aiApi('POST', 'AiSubtitle/Ignore', {
+                    Key: 'series:' + seriesKey,
+                    Ignore: !allIgnored
+                }).then(function (res) {
+                    if (res && res.Success) loadItems(view);
+                    else {
+                        ignoreSeriesBtn.disabled = false;
+                        setListStatus(view, '更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
+                    }
+                }, function (err) {
+                    ignoreSeriesBtn.disabled = false;
+                    setListStatus(view, '更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
+                });
+                return;
+            }
+
+            var ignoreBtn = e.target.closest ? e.target.closest('.ai-ignore-btn') : null;
+            if (ignoreBtn) {
+                var itemId = ignoreBtn.getAttribute('data-item-id');
+                var item = view._aiItemMap ? view._aiItemMap[itemId] : null;
+                if (!item) return;
+                ignoreBtn.disabled = true;
+                aiApi('POST', 'AiSubtitle/Ignore', {
+                    Key: 'item:' + itemId,
+                    Ignore: !item.IsIgnored
+                }).then(function (res) {
+                    if (res && res.Success) loadItems(view);
+                    else {
+                        ignoreBtn.disabled = false;
+                        setListStatus(view, '更新忽略清单失败: ' + ((res && res.Error) || '未知错误'), true);
+                    }
+                }, function (err) {
+                    ignoreBtn.disabled = false;
+                    setListStatus(view, '更新忽略清单失败: ' + (err && err.message ? err.message : err), true);
+                });
+                return;
+            }
+
             var btn = e.target.closest ? e.target.closest('.ai-translate-btn') : null;
             if (!btn || btn.disabled) return;
             submitTranslate(view, btn);
+        });
+
+        view.querySelector('#chkShowIgnored').addEventListener('change', function () {
+            loadItems(view);
         });
 
         view.querySelector('#btnRefreshJobs').addEventListener('click', function () {
@@ -866,16 +970,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         loading.show();
         return ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
             fillForm(view, config);
-            if (!val(view, '#txtTargetLanguage')) {
-                view.querySelector('#txtTargetLanguage').value = config.TargetLanguage || 'zh-CN';
-            }
+            setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
             return updateJobCount(view);
         }, function () {
-            if (!val(view, '#txtTargetLanguage')) {
-                view.querySelector('#txtTargetLanguage').value = 'zh-CN';
-            }
+            setSelectValue(view.querySelector('#selTargetLanguage'), 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
             return updateJobCount(view);

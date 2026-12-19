@@ -39,7 +39,7 @@ namespace Emby.AiSubtitle.Tasks
             var targetLanguage = string.IsNullOrWhiteSpace(config.TargetLanguage) ? "zh-CN" : config.TargetLanguage.Trim();
             var maxItems = config.AutoTranslateMaxItems <= 0 ? 1 : config.AutoTranslateMaxItems;
 
-            var inspector = new MediaInspector(plugin.Host, logger);
+            var inspector = new MediaInspector(plugin.Host, logger, plugin.IgnoreList);
             var page = inspector.Query(targetLanguage, null, true, 0, maxItems);
             var candidates = new List<MediaItemInfo>();
             foreach (var item in page.Items)

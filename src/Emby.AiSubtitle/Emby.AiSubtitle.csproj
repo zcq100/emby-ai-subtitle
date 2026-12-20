@@ -5,9 +5,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Emby.AiSubtitle</AssemblyName>
     <RootNamespace>Emby.AiSubtitle</RootNamespace>
-    <Version>2.0.5</Version>
-    <AssemblyVersion>2.0.5.0</AssemblyVersion>
-    <FileVersion>2.0.5.0</FileVersion>
+    <Version>2.0.6</Version>
+    <AssemblyVersion>2.0.6.0</AssemblyVersion>
+    <FileVersion>2.0.6.0</FileVersion>
     <Authors>zcq100</Authors>
     <Company>zcq100</Company>
     <Product>AI 字幕</Product>

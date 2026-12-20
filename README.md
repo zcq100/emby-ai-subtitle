@@ -4,6 +4,8 @@
 
 一个 Emby 插件：当媒体缺少当前语言（目标语言）的字幕时，调用 OpenAI 兼容接口进行 AI 字幕翻译，并生成可直接在 Emby 中选用的外挂字幕。
 
+当前版本：**v2.0.6**。可从 [GitHub Releases](https://github.com/zcq100/emby-ai-subtitle/releases/latest) 下载完整插件包。
+
 只需在插件设置中填写 **服务端点（Endpoint）**、**API Key**、**模型** 与 **目标语言** 即可使用。
 
 ## 功能
@@ -15,12 +17,15 @@
 - **OpenAI 兼容服务**：支持 OpenAI、DeepSeek、通义千问、Gemini 兼容端点、OpenRouter、One API、本地 Ollama / vLLM 等任意兼容 `/chat/completions` 的服务
 - **字幕格式**：解析 SRT / ASS / SSA / WebVTT，统一输出 UTF-8 SRT；支持外挂文本字幕及 Emby 内嵌文本字幕（如 `subrip`）
 - **健壮翻译**：分批请求、缺失条目自动重试、上下文超限自动拆分批次、限流遵守 `Retry-After`
+- **任务恢复**：字幕片段写入 SQLite，暂停或失败后可恢复并跳过已完成片段，成功生成并校验字幕文件后自动清理明细
+- **用量统计**：记录任务数量、字幕行数和上下行 token，支持按天或按月查看趋势
+- **版本检查**：支持手动检查，并提供每日后台检查和新版本提示
 - **可选计划任务**：自动翻译缺少目标语言字幕的媒体，默认跳过翻译失败与无法翻译的字幕
 - **Emby 4.10 兼容**：单 DLL 发布，无外部程序集依赖
 
 ## 安装
 
-1. 从 [Releases](https://git.r1a.co:5000/zcq100/emby-ai-subtitle/releases) 下载最新的 `Emby.AiSubtitle.*.zip`，解压得到 `Emby.AiSubtitle.dll`。
+1. 从 [GitHub Releases](https://github.com/zcq100/emby-ai-subtitle/releases/latest) 下载最新的 `Emby.AiSubtitle.*.zip`，解压得到完整插件文件。
 2. 将 `Emby.AiSubtitle.dll` 放入 Emby 的 `plugins` 目录：
    - Linux：`/var/lib/emby/plugins/`（以实际配置为准）
    - Docker：`/config/plugins/`

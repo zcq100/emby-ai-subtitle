@@ -338,7 +338,8 @@ namespace Emby.AiSubtitle.Subtitles
             Action<int, int> onProgress,
             CancellationToken cancellationToken,
             Action<string> log = null,
-            Action<TokenUsage> onUsage = null)
+            Action<TokenUsage> onUsage = null,
+            Action<IReadOnlyList<SubtitleCue>> onBatchCompleted = null)
         {
             if (document == null || document.Cues == null || document.Cues.Count == 0)
                 return;
@@ -354,6 +355,11 @@ namespace Emby.AiSubtitle.Subtitles
 
             foreach (var cue in document.Cues)
             {
+                if (cue.IsCompleted)
+                {
+                    completed++;
+                    continue;
+                }
                 // 纯符号/纯数字条目无需翻译
                 if (!IsTranslatable(cue.Text))
                 {
@@ -392,9 +398,12 @@ namespace Emby.AiSubtitle.Subtitles
                     tasks.Add(Task.Run(async () =>
                     {
                         await semaphore.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+                        var batchCompleted = false;
                         try
                         {
                             await TranslateBatchWithRetryAsync(workBatch, options, linkedCts.Token, log, usage, onUsage).ConfigureAwait(false);
+                            onBatchCompleted?.Invoke(workBatch);
+                            batchCompleted = true;
                         }
                         catch
                         {
@@ -404,8 +413,11 @@ namespace Emby.AiSubtitle.Subtitles
                         finally
                         {
                             semaphore.Release();
-                            var done = Interlocked.Add(ref completed, workBatch.Count);
-                            onProgress?.Invoke(done, total);
+                            if (batchCompleted)
+                            {
+                                var done = Interlocked.Add(ref completed, workBatch.Count);
+                                onProgress?.Invoke(done, total);
+                            }
                         }
                     }, linkedCts.Token));
                 }

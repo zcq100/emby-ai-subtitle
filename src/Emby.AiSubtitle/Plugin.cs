@@ -65,6 +65,8 @@ namespace Emby.AiSubtitle
                 if (!File.Exists(path)) continue;
                 try { Assembly.LoadFrom(path); } catch { }
             }
+            SQLitePCL.Batteries.Init();
+            SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
         }
 
         public IEnumerable<PluginPageInfo> GetPages()

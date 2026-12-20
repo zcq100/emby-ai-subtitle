@@ -68,6 +68,12 @@ namespace Emby.AiSubtitle.Services
         public string Error { get; set; }
     }
 
+    [Route("/emby/AiSubtitle/Resume", "POST")]
+    public class ResumeJobRequest : IReturn<TranslateResponse>
+    {
+        public string JobId { get; set; }
+    }
+
     [Route("/emby/AiSubtitle/Test", "POST")]
     public class TestRequest : IReturn<TestResponse>
     {
@@ -117,6 +123,7 @@ namespace Emby.AiSubtitle.Services
         public string JobId { get; set; }
         public int? StartIndex { get; set; }
         public int? Limit { get; set; }
+        public string Filter { get; set; }
     }
 
     public class CompareCueInfo
@@ -138,6 +145,8 @@ namespace Emby.AiSubtitle.Services
         public int StartIndex { get; set; }
         public int Limit { get; set; }
         public bool HasMore { get; set; }
+        public int CompletedCount { get; set; }
+        public int IncompleteCount { get; set; }
         public List<CompareCueInfo> Cues { get; set; } = new List<CompareCueInfo>();
     }
 

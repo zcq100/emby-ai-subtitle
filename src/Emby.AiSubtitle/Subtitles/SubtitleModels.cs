@@ -19,6 +19,8 @@ namespace Emby.AiSubtitle.Subtitles
 
         /// <summary>字幕文本，可能包含 \n 表示换行。</summary>
         public string Text { get; set; }
+
+        public bool IsCompleted { get; set; }
     }
 
     public class SubtitleDocument

@@ -8,7 +8,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         running: '翻译中',
         completed: '已完成',
         failed: '失败',
-        cancelled: '已取消'
+        cancelled: '已暂停'
     };
 
     function esc(value) {
@@ -738,12 +738,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 '<i class="md-icon ai-btn-icon">visibility</i><span>查看字幕</span></button>' +
                 '<button type="button" class="raised button-alt emby-button ai-log-btn" data-job-id="' + esc(job.Id) + '" title="' + logTitle + '">' +
                 '<i class="md-icon ai-btn-icon">' + logIcon + '</i><span>' + logLabel + '</span></button>';
+            if (job.Status === 'cancelled' || job.Status === 'failed') { actions += '<button type="button" class="raised button-alt emby-button ai-resume-btn" data-job-id="' + esc(job.Id) + '" title="恢复翻译"><i class="md-icon ai-btn-icon">restart_alt</i><span>恢复</span></button>'; }
             if (active) {
-                actions += '<button type="button" class="raised button-alt emby-button ai-cancel-btn" data-job-id="' + esc(job.Id) + '" title="取消翻译任务">' +
-                    '<i class="md-icon ai-btn-icon">cancel</i><span>取消</span></button>';
+                actions += '<button type="button" class="raised button-alt emby-button ai-cancel-btn" data-job-id="' + esc(job.Id) + '" title="暂停翻译任务">' +
+                    '<i class="md-icon ai-btn-icon">pause</i><span>暂停</span></button>';
             }
             actions += '<button type="button" class="raised button-alt emby-button ai-delete-btn" data-job-id="' + esc(job.Id) + '" title="' +
-                (active ? '任务进行中，取消后可删除' : '删除任务记录') + '"' +
+                (active ? '任务进行中，暂停后可删除' : '删除任务记录') + '"' +
                 (active ? ' disabled="disabled"' : '') + '><i class="md-icon ai-btn-icon">delete</i><span>删除</span></button>';
 
             var progressRow = '';
@@ -852,7 +853,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     function appendCompareRows(body, cues) {
         var html = '';
         cues.forEach(function (cue) {
-            html += '<div class="ai-compare-row">' +
+            html += '<div class="ai-compare-row" data-search="' + esc((cue.Timing || '') + ' ' + (cue.Source || '') + ' ' + (cue.Translation || '')) + '">' +
                 '<div class="ai-compare-time">' + esc(cue.Timing || '') + '</div>' +
                 '<div class="ai-compare-cols">' +
                 '<div class="ai-compare-cell ai-compare-source" data-label="源字幕">' + esc(cue.Source || '') + '</div>' +
@@ -889,7 +890,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         }
         moreBtn.hidden = true;
 
-        aiApi('POST', 'AiSubtitle/Compare', { JobId: jobId, StartIndex: startIndex, Limit: 200 }).then(function (res) {
+        aiApi('POST', 'AiSubtitle/Compare', { JobId: jobId, StartIndex: startIndex, Limit: 200, Filter: (modal.querySelector('#compareFilter') || {}).value || 'all' }).then(function (res) {
             state.busy = false;
             if (!res || !res.Success) {
                 status.hidden = false;
@@ -898,6 +899,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 return;
             }
             if (reset) {
+                var filterSelect = modal.querySelector('#compareFilter');
+                if (filterSelect) {
+                    filterSelect.innerHTML = '<option value="all">全部字幕（' + (res.TotalCount || 0) + '）</option>' +
+                        '<option value="completed">已完成（' + (res.CompletedCount || 0) + '）</option>' +
+                        '<option value="incomplete">未完成（' + (res.IncompleteCount || 0) + '）</option>';
+                    filterSelect.value = filterSelect.value || 'all';
+                }
                 title.textContent = res.ItemName || '字幕对比';
                 sourceLang.textContent = res.SourceLanguage || '未知';
                 targetLang.textContent = res.TargetLanguage || '';
@@ -941,6 +949,22 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         var moreBtn = modal.querySelector('#btnCompareMore');
         if (moreBtn) moreBtn.hidden = true;
         view._aiCompareState = { jobId: jobId, startIndex: 0, total: 0, busy: false };
+        var filter = modal.querySelector('#compareFilter');
+        if (filter) {
+            filter.value = 'all';
+            filter.onchange = function () {
+                var mode = filter.value || 'all';
+                modal.querySelectorAll('.ai-compare-row').forEach(function (row) {
+                    var translated = row.querySelector('.ai-compare-target');
+                    var done = translated && translated.textContent.trim().length > 0;
+                    row.hidden = mode === 'completed' ? !done : (mode === 'incomplete' ? done : false);
+                });
+                view._aiCompareState.startIndex = 0;
+                loadComparePage(view, jobId, 0, true);
+            };
+        }
+        var refresh = modal.querySelector('#btnCompareRefresh');
+        if (refresh) refresh.onclick = function () { view._aiCompareState.startIndex = 0; loadComparePage(view, jobId, 0, true); };
         loadComparePage(view, jobId, 0, true);
     }
 
@@ -1093,7 +1117,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     function loadAbout(view) {
         updateAboutIcon(view);
-        return checkUpdate(view, false);
+        // Update checks are explicitly started by the user with the button.
+        return Promise.resolve();
     }
 
     function applyThemeClass(view) {
@@ -1280,6 +1305,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
                 openCompareModal(view, viewBtn.getAttribute('data-job-id'));
                 return;
             }
+
+            var resumeBtn = e.target.closest ? e.target.closest('.ai-resume-btn') : null;
+            if (resumeBtn) { resumeBtn.disabled = true; aiApi('POST', 'AiSubtitle/Resume', { JobId: resumeBtn.getAttribute('data-job-id') }).then(function () { loadJobs(view); }, function () { resumeBtn.disabled = false; }); return; }
 
             var deleteBtn = e.target.closest ? e.target.closest('.ai-delete-btn') : null;
             if (deleteBtn) {
@@ -1470,13 +1498,11 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             setSelectValue(view.querySelector('#selTargetLanguage'), config.TargetLanguage || 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
-            checkUpdate(view, true);
             return updateJobCount(view);
         }, function () {
             setSelectValue(view.querySelector('#selTargetLanguage'), 'zh-CN', 'zh-CN');
             loading.hide();
             switchTab(view, view._aiActiveTab || 'manage');
-            checkUpdate(view, true);
             return updateJobCount(view);
         });
     };

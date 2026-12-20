@@ -144,11 +144,15 @@ namespace Emby.AiSubtitle.Services
                     if (legacy != null) foreach (var item in legacy) if (item != null && !string.IsNullOrEmpty(item.Id)) _jobs[item.Id] = item;
                     if (_jobs.Count > 0) SaveJobs();
                 }
-                using (var db = OpenDatabase()) using (var cmd = db.CreateCommand()) { cmd.CommandText = "SELECT Payload FROM Jobs ORDER BY CreatedAt DESC LIMIT $limit"; cmd.Parameters.AddWithValue("$limit", GetMaxStoredJobs()); using (var r = cmd.ExecuteReader()) while (r.Read()) { var job = JsonSerializer.Deserialize<TranslationJob>(r.GetString(0), JobJsonOptions); if (job == null || string.IsNullOrEmpty(job.Id)) continue; if (job.Status == "queued" || job.Status == "running") { job.Status = "failed"; job.Error = "服务重启，任务已中断"; job.CompletedAt = DateTime.UtcNow; } _jobs[job.Id] = job; } } _logger?.Info("AI Subtitle: 已加载 {0} 条历史任务记录", _jobs.Count); } catch (Exception ex) { _logger?.Warn("AI Subtitle: 读取 SQLite 任务记录失败: " + ex.Message); }
+                using (var db = OpenDatabase()) using (var cmd = db.CreateCommand()) { cmd.CommandText = "SELECT Payload FROM Jobs ORDER BY CreatedAt DESC"; using (var r = cmd.ExecuteReader()) while (r.Read()) { var job = JsonSerializer.Deserialize<TranslationJob>(r.GetString(0), JobJsonOptions); if (job == null || string.IsNullOrEmpty(job.Id)) continue; if (job.Status == "queued" || job.Status == "running") { job.Status = "failed"; job.Error = "服务重启，任务已中断"; job.CompletedAt = DateTime.UtcNow; } _jobs[job.Id] = job; } } _logger?.Info("AI Subtitle: 已加载 {0} 条历史任务记录", _jobs.Count); } catch (Exception ex) { _logger?.Warn("AI Subtitle: 读取 SQLite 任务记录失败: " + ex.Message); }
         }
         private SqliteConnection OpenDatabase()
         {
-            var dir = Path.GetDirectoryName(_storagePath); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); var db = new SqliteConnection("Data Source=" + _storagePath); db.Open(); using (var c = db.CreateCommand()) { c.CommandText = "CREATE TABLE IF NOT EXISTS Jobs (Id TEXT PRIMARY KEY, CreatedAt TEXT NOT NULL, Payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS IX_Jobs_CreatedAt ON Jobs(CreatedAt DESC);"; c.ExecuteNonQuery(); } return db;
+            // Emby can load plugins in separate contexts. Initialize the
+            // provider in the same context that Microsoft.Data.Sqlite uses.
+            SQLitePCL.Batteries.Init();
+            SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+            var dir = Path.GetDirectoryName(_storagePath); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); var db = new SqliteConnection("Data Source=" + _storagePath); db.Open(); using (var c = db.CreateCommand()) { c.CommandText = "CREATE TABLE IF NOT EXISTS Jobs (Id TEXT PRIMARY KEY, CreatedAt TEXT NOT NULL, Payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS IX_Jobs_CreatedAt ON Jobs(CreatedAt DESC); CREATE TABLE IF NOT EXISTS SubtitleCues (JobId TEXT NOT NULL, CueId INTEGER NOT NULL, Timing TEXT NOT NULL, SourceText TEXT NOT NULL, TranslatedText TEXT NOT NULL, Completed INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(JobId, CueId));"; c.ExecuteNonQuery(); try { c.CommandText = "ALTER TABLE SubtitleCues ADD COLUMN Completed INTEGER NOT NULL DEFAULT 1"; c.ExecuteNonQuery(); } catch { } } return db;
         }
 
         private void SaveJobs()
@@ -161,7 +165,7 @@ namespace Emby.AiSubtitle.Services
                     using (var db = OpenDatabase()) using (var tx = db.BeginTransaction())
                     {
                         using (var clear = db.CreateCommand()) { clear.Transaction = tx; clear.CommandText = "DELETE FROM Jobs"; clear.ExecuteNonQuery(); }
-                        foreach (var job in _jobs.Values.OrderByDescending(j => j.CreatedAt).Take(GetMaxStoredJobs()))
+                        foreach (var job in _jobs.Values.OrderByDescending(j => j.Status != "completed").ThenByDescending(j => j.CreatedAt).Take(GetMaxStoredJobs() + _jobs.Values.Count(j => j.Status != "completed")))
                         using (var cmd = db.CreateCommand()) { cmd.Transaction = tx; cmd.CommandText = "INSERT INTO Jobs (Id, CreatedAt, Payload) VALUES ($id, $created, $payload)"; cmd.Parameters.AddWithValue("$id", job.Id); cmd.Parameters.AddWithValue("$created", job.CreatedAt.ToString("O")); cmd.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(job, JobJsonOptions)); cmd.ExecuteNonQuery(); }
                         tx.Commit();
                     }
@@ -170,11 +174,47 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        private void SaveCueBatch(string jobId, IReadOnlyList<SubtitleCue> cues)
+        {
+            if (string.IsNullOrEmpty(_storagePath) || cues == null || cues.Count == 0) return;
+            lock (_persistLock) using (var db = OpenDatabase()) using (var tx = db.BeginTransaction()) { foreach (var cue in cues) using (var cmd = db.CreateCommand()) { cmd.Transaction = tx; cmd.CommandText = "INSERT OR REPLACE INTO SubtitleCues(JobId,CueId,Timing,SourceText,TranslatedText,Completed) VALUES($j,$i,$t,$s,$x,1)"; cmd.Parameters.AddWithValue("$j", jobId); cmd.Parameters.AddWithValue("$i", cue.Id); cmd.Parameters.AddWithValue("$t", cue.Timing ?? ""); cmd.Parameters.AddWithValue("$s", cue.Text ?? ""); cmd.Parameters.AddWithValue("$x", cue.Text ?? ""); cmd.ExecuteNonQuery(); } tx.Commit(); }
+        }
+
+        private int LoadCompletedCues(string jobId, SubtitleDocument document)
+        {
+            if (string.IsNullOrEmpty(_storagePath) || document == null) return 0;
+            var count = 0;
+            using (var db = OpenDatabase()) using (var cmd = db.CreateCommand()) { cmd.CommandText = "SELECT CueId, TranslatedText FROM SubtitleCues WHERE JobId=$j AND Completed=1"; cmd.Parameters.AddWithValue("$j", jobId); using (var r = cmd.ExecuteReader()) while (r.Read()) { var cue = document.Cues.FirstOrDefault(c => c.Id == r.GetInt32(0)); if (cue != null) { cue.Text = r.GetString(1); cue.IsCompleted = true; count++; } } }
+            return count;
+        }
+
+        private void ClearCueDetails(string jobId) { using (var db = OpenDatabase()) using (var cmd = db.CreateCommand()) { cmd.CommandText = "DELETE FROM SubtitleCues WHERE JobId=$j"; cmd.Parameters.AddWithValue("$j", jobId); cmd.ExecuteNonQuery(); } }
+
+        public TranslationJob Resume(string id)
+        {
+            var job = GetJob(id);
+            if (job == null || (job.Status != "cancelled" && job.Status != "failed")) return null;
+            var item = _host.Resolve<ILibraryManager>().GetItemById(Guid.Parse(job.ItemId));
+            if (item == null) return null;
+            CancellationTokenSource cts;
+            lock (_enqueueLock)
+            {
+                job.Status = "queued";
+                job.Error = null;
+                job.CompletedAt = null;
+                job.AddLog("开始恢复任务，将跳过已完成字幕");
+                cts = new CancellationTokenSource();
+                _cts[job.Id] = cts;
+                SaveJobs();
+            }
+            Task.Run(() => RunJobAsync(job, cts.Token));
+            return job;
+        }
+
         public IReadOnlyList<TranslationJob> GetJobs()
         {
             return _jobs.Values
                 .OrderByDescending(j => j.CreatedAt)
-                .Take(GetMaxStoredJobs())
                 .ToList();
         }
 
@@ -316,7 +356,7 @@ namespace Emby.AiSubtitle.Services
                 return;
 
             var stale = _jobs.Values
-                .Where(j => j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled")
+                .Where(j => j.Status == "completed")
                 .OrderBy(j => j.CreatedAt)
                 .Take(_jobs.Count - maxStored)
                 .ToList();
@@ -338,9 +378,9 @@ namespace Emby.AiSubtitle.Services
             catch (OperationCanceledException)
             {
                 job.Status = "cancelled";
-                job.Error = "任务已取消";
+                job.Error = "任务已暂停";
                 job.CompletedAt = DateTime.UtcNow;
-                job.AddLog("任务在排队时取消");
+                job.AddLog("任务已暂停");
                 SaveJobs();
                 _cts.TryRemove(job.Id, out var queuedCts);
                 if (queuedCts != null) queuedCts.Dispose();
@@ -394,6 +434,13 @@ namespace Emby.AiSubtitle.Services
                     throw new TranslationException("字幕内容为空或无法解析。");
                 }
                 job.AddLog("字幕解析完成，共 " + document.Cues.Count + " 条");
+                var restoredCues = LoadCompletedCues(job.Id, document);
+                if (restoredCues > 0)
+                {
+                    job.TranslatedCues = restoredCues;
+                    job.AddLog("已恢复 " + restoredCues + " 条已完成字幕，将跳过这些片段");
+                    SaveJobs();
+                }
 
                 job.TotalCues = document.Cues.Count;
 
@@ -429,7 +476,8 @@ namespace Emby.AiSubtitle.Services
                         job.PromptTokens = usage.PromptTokens;
                         job.CompletionTokens = usage.CompletionTokens;
                         job.TotalTokens = usage.TotalTokens;
-                    }).ConfigureAwait(false);
+                    },
+                    cues => SaveCueBatch(job.Id, cues)).ConfigureAwait(false);
 
                 var srt = SubtitleParser.ToSrt(document);
                 var outputPath = SubtitleExtractor.BuildOutputPath(item.Path, job.TargetLanguage, loc, job.ServiceModel);
@@ -444,6 +492,7 @@ namespace Emby.AiSubtitle.Services
                 job.OutputPath = outputPath;
                 using (var sha = System.Security.Cryptography.SHA256.Create())
                     job.OutputSha256 = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(outputPath))).Replace("-", "").ToLowerInvariant();
+                if (!string.IsNullOrEmpty(job.OutputSha256) && File.Exists(outputPath)) ClearCueDetails(job.Id);
                 job.AddLog("已写入字幕文件：" + outputPath + "（" + srt.Length + " 字符）");
 
                 await TryRefreshItemAsync(item, outputPath, ct, message => job.AddLog(message)).ConfigureAwait(false);
@@ -458,11 +507,11 @@ namespace Emby.AiSubtitle.Services
             catch (OperationCanceledException)
             {
                 job.Status = "cancelled";
-                job.Error = "任务已取消";
+                job.Error = "任务已暂停";
                 job.CompletedAt = DateTime.UtcNow;
-                job.AddLog("任务已取消");
+                job.AddLog("任务已暂停");
                 SaveJobs();
-                _logger.Info("AI Subtitle: 翻译任务已取消 [{0}]", job.Id);
+                _logger.Info("AI Subtitle: 翻译任务已暂停 [{0}]", job.Id);
             }
             catch (Exception ex)
             {
@@ -537,7 +586,7 @@ namespace Emby.AiSubtitle.Services
             return new DeleteJobResponse { Success = true, SubtitleDeleted = deleted };
         }
 
-        public async Task<CompareResponse> GetComparisonAsync(string id, int startIndex, int limit, CancellationToken ct)
+        public async Task<CompareResponse> GetComparisonAsync(string id, int startIndex, int limit, string filter, CancellationToken ct)
         {
             var job = GetJob(id);
             if (job == null)
@@ -603,7 +652,19 @@ namespace Emby.AiSubtitle.Services
             }
             else
             {
-                notes.Add("任务尚无已生成的 AI 字幕");
+                try
+                {
+                    targetDoc = new SubtitleDocument();
+                    using (var db = OpenDatabase()) using (var cmd = db.CreateCommand())
+                    {
+                        cmd.CommandText = "SELECT Timing, TranslatedText FROM SubtitleCues WHERE JobId=$j AND Completed=1 ORDER BY CueId";
+                        cmd.Parameters.AddWithValue("$j", job.Id);
+                        using (var r = cmd.ExecuteReader()) while (r.Read()) targetDoc.Cues.Add(new SubtitleCue { Timing = r.GetString(0), Text = r.GetString(1) });
+                    }
+                    if (targetDoc.Cues.Count == 0) targetDoc = null;
+                }
+                catch (Exception ex) { notes.Add("读取已完成字幕片段失败: " + ex.Message); }
+                if (targetDoc == null) notes.Add("任务尚无已生成的 AI 字幕");
             }
 
             var cues = new List<CompareCueInfo>();
@@ -625,10 +686,11 @@ namespace Emby.AiSubtitle.Services
                     }
                 }
 
-                for (var i = 0; i < targetDoc.Cues.Count; i++)
+                var compareCount = sourceDoc != null && sourceDoc.Cues.Count > targetDoc.Cues.Count ? sourceDoc.Cues.Count : targetDoc.Cues.Count;
+                for (var i = 0; i < compareCount; i++)
                 {
-                    var tc = targetDoc.Cues[i];
-                    var timing = SubtitleTime.NormalizeTiming(tc.Timing);
+                    var tc = i < targetDoc.Cues.Count ? targetDoc.Cues[i] : null;
+                    var timing = SubtitleTime.NormalizeTiming(tc != null ? tc.Timing : sourceDoc.Cues[i].Timing);
                     var sourceText = string.Empty;
                     if (sourceDoc != null && sourceDoc.Cues.Count > 0)
                     {
@@ -643,7 +705,7 @@ namespace Emby.AiSubtitle.Services
                     {
                         Timing = timing,
                         Source = sourceText,
-                        Translation = tc.Text
+                        Translation = tc == null ? string.Empty : tc.Text
                     });
                 }
             }
@@ -661,6 +723,11 @@ namespace Emby.AiSubtitle.Services
             }
 
             var total = cues.Count;
+            response.CompletedCount = cues.Count(c => !string.IsNullOrWhiteSpace(c.Translation));
+            response.IncompleteCount = cues.Count - response.CompletedCount;
+            if (string.Equals(filter, "incomplete", StringComparison.OrdinalIgnoreCase)) cues = cues.Where(c => string.IsNullOrWhiteSpace(c.Translation)).ToList();
+            else if (string.Equals(filter, "completed", StringComparison.OrdinalIgnoreCase)) cues = cues.Where(c => !string.IsNullOrWhiteSpace(c.Translation)).ToList();
+            total = cues.Count;
             if (startIndex < 0) startIndex = 0;
             if (limit <= 0) limit = 200;
             if (limit > 500) limit = 500;

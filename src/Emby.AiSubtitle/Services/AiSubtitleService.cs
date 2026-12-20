@@ -125,6 +125,14 @@ namespace Emby.AiSubtitle.Services
             };
         }
 
+        public object Post(ResumeJobRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null) return new TranslateResponse { Success = false, Error = authError };
+            var job = Plugin.Instance.Jobs.Resume(request.JobId);
+            return job == null ? new TranslateResponse { Success = false, Error = "任务不存在、状态不可恢复或媒体已移除。" } : new TranslateResponse { Success = true, Job = job };
+        }
+
         public object Post(TestRequest request)
         {
             var authError = CheckAdmin();
@@ -230,7 +238,7 @@ namespace Emby.AiSubtitle.Services
             {
                 using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                 {
-                    return Task.Run(() => Plugin.Instance.Jobs.GetComparisonAsync(request.JobId, request.StartIndex ?? 0, request.Limit ?? 200, cts.Token)).GetAwaiter().GetResult();
+                    return Task.Run(() => Plugin.Instance.Jobs.GetComparisonAsync(request.JobId, request.StartIndex ?? 0, request.Limit ?? 200, request.Filter, cts.Token)).GetAwaiter().GetResult();
                 }
             }
             catch (Exception ex)

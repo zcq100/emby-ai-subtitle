@@ -422,8 +422,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
         var canTranslate = visibleSubs.some(function (s) { return s.IsText; });
         var disabled = !canTranslate;
-        var ignoreBtn = '<button type="button" class="raised button-alt emby-button ai-ignore-btn" data-item-id="' + esc(item.Id) + '">' +
-            (item.IsIgnored ? '取消忽略' : '忽略') + '</button>';
+        var ignoreBtn = '<button type="button" class="raised button-alt emby-button ai-ignore-btn" data-item-id="' + esc(item.Id) + '" title="' + (item.IsIgnored ? '取消忽略' : '忽略条目') + '" aria-label="' + (item.IsIgnored ? '取消忽略' : '忽略条目') + '"><i class="md-icon ai-btn-icon">' + (item.IsIgnored ? 'visibility' : 'visibility_off') + '</i><span>'  + '</span></button>';
         return '<div class="ai-list-item" data-item-id="' + esc(item.Id) + '">' +
             '<div class="ai-item-main">' +
             '<div class="ai-item-title">' + esc(title) + '</div>' +
@@ -435,7 +434,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             '<select is="emby-select" class="emby-select-withcolor ai-source-select"' + (disabled ? ' disabled="disabled"' : '') + '>' + options + '</select>' +
             '</div>' +
             ignoreBtn +
-            '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</button>' +
+            '<button type="button" class="raised button-submit emby-button ai-translate-btn"' + (disabled ? ' disabled="disabled"' : '') + '>' + '<i class="md-icon ai-btn-icon">' + (disabled ? 'block' : 'translate') + '</i><span>' + (disabled ? '无文本字幕' : 'AI 翻译') + '</span></button>' +
             '</div>' +
             '</div>';
     }
@@ -512,16 +511,14 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
             html += '<div class="ai-series-group">' +
                 '<div class="ai-series-head">' +
-                '<div class="ai-series-title">' + esc(g.seriesName) + '</div>' +
-                '<span class="ai-badge">共 ' + g.episodes.length + ' 集</span>' +
+                '<div class="ai-series-title">' + esc(g.seriesName) + ' <span class="ai-badge">共 ' + g.episodes.length + ' 集</span></div>' +
                 (allIgnored ? '<span class="ai-badge ai-badge-ignored">已忽略</span>' : '') +
                 (translateCount > 0
                     ? '<span class="ai-badge ai-badge-ai">' + translateCount + ' 集可翻译</span>'
                     : '<span class="ai-badge ai-badge-warn">无可翻译字幕</span>') +
-                '<button type="button" class="raised button-alt emby-button ai-ignore-series-btn" data-series-idx="' + seriesIdx + '">' +
-                (allIgnored ? '取消忽略' : '忽略剧集') + '</button>' +
-                '<button type="button" class="raised button-alt emby-button ai-series-toggle" data-series-idx="' + seriesIdx + '">' +
-                (expanded ? '收起' : '展开（' + g.episodes.length + '）') + '</button>' +
+                '<button type="button" class="raised button-alt emby-button ai-ignore-series-btn" data-series-idx="' + seriesIdx + '" title="' + (allIgnored ? '取消忽略剧集' : '忽略整个剧集') + '" aria-label="' + (allIgnored ? '取消忽略剧集' : '忽略整个剧集') + '"><i class="md-icon ai-btn-icon">' + (allIgnored ? 'visibility' : 'visibility_off') + '</i><span>' + '</span></button>' +
+                '<button type="button" class="raised button-alt emby-button ai-series-toggle" data-series-idx="' + seriesIdx + '" title="' + (expanded ? '收起剧集' : '展开剧集') + '" aria-label="' + (expanded ? '收起剧集' : '展开剧集') + '">' +
+                '<i class="md-icon ai-btn-icon">' + (expanded ? 'expand_less' : 'expand_more') + '</i><span>' + '</span></button>' +
                 '</div>' +
                 '<div class="ai-series-body"' + (expanded ? '' : ' hidden') + '>';
             g.episodes.forEach(function (e) {
@@ -1099,8 +1096,51 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         return checkUpdate(view, false);
     }
 
+    function applyThemeClass(view) {
+        var root = document.documentElement;
+        var body = document.body;
+        var theme = (root.getAttribute('data-theme') || body.getAttribute('data-theme') || '').toLowerCase();
+        var classes = ((root.className || '') + ' ' + (body.className || '')).toLowerCase();
+        var explicitLight = theme.indexOf('light') >= 0 || /(^|\s)(light|theme-light)(\s|$)/.test(classes);
+        var explicitDark = theme.indexOf('dark') >= 0 || /(^|\s)(dark|theme-dark)(\s|$)/.test(classes);
+        // The plugin view can retain a white background even inside Emby's
+        // dark shell. Do not sample the view or its parents, since that
+        // misclassifies the active theme as light. Use Emby's root/body
+        // theme variables and computed body styles instead.
+        var rootStyle = window.getComputedStyle(root);
+        var bodyStyle = window.getComputedStyle(body);
+        var color = rootStyle.getPropertyValue('--theme-background') ||
+            bodyStyle.getPropertyValue('--theme-background') || bodyStyle.backgroundColor;
+        var match = (color || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!match) {
+            var hex = (color || '').trim().match(/^#([0-9a-f]{6})$/i);
+            if (hex) match = [hex[0], parseInt(hex[1].substr(0, 2), 16), parseInt(hex[1].substr(2, 2), 16), parseInt(hex[1].substr(4, 2), 16)];
+        }
+        var textColor = bodyStyle.color || bodyStyle.getPropertyValue('--theme-text-color-primary');
+        var textMatch = (textColor || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        var backgroundLight = match && ((Number(match[1]) * 299 + Number(match[2]) * 587 + Number(match[3]) * 114) / 1000 > 150);
+        var textLight = textMatch && ((Number(textMatch[1]) * 299 + Number(textMatch[2]) * 587 + Number(textMatch[3]) * 114) / 1000 > 150);
+        var light = explicitLight || (!explicitDark && !!backgroundLight && !textLight);
+        view.classList.toggle('ai-light-theme', light);
+        view.classList.toggle('ai-dark-theme', !light);
+        // Compare and confirmation modals are moved to document.body so they
+        // escape Emby's view stacking context. Keep the resolved theme on the
+        // moved modal itself, otherwise the view-scoped selectors stop
+        // matching and the viewer falls back to its white base background.
+        document.querySelectorAll('.ai-modal-overlay').forEach(function (overlay) {
+            overlay.classList.toggle('ai-light-theme', light);
+            overlay.classList.toggle('ai-dark-theme', !light);
+        });
+    }
+
     function View(view, params) {
         BaseView.apply(this, arguments);
+        applyThemeClass(view);
+        if (window.MutationObserver) {
+            view._aiThemeObserver = new MutationObserver(function () { applyThemeClass(view); });
+            view._aiThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+            view._aiThemeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+        }
 
         Array.prototype.forEach.call(view.querySelectorAll('.ai-tab-btn'), function (btn) {
             btn.addEventListener('click', function () {
@@ -1276,6 +1316,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             document.body.appendChild(compareModal);
             document.body.appendChild(configModal);
             document.body.appendChild(restartModal);
+            // The modals leave the view subtree, so copy the resolved theme
+            // class after moving them to document.body.
+            applyThemeClass(view);
             view._aiDeleteModal = deleteModal;
             view._aiCompareModal = compareModal;
             view._aiConfigModal = configModal;

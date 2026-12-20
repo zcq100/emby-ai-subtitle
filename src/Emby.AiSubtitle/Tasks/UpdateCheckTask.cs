@@ -24,7 +24,14 @@ namespace Emby.AiSubtitle.Tasks
             var logger = plugin.Host.TryResolve<ILogManager>()?.GetLogger("AiSubtitle");
             var result = await UpdateChecker.CheckAsync(UpdateChecker.GetCurrentVersion(), logger, cancellationToken).ConfigureAwait(false);
             if (result != null && result.Success)
+            {
+                plugin.Configuration.CachedLatestVersion = result.LatestVersion;
+                plugin.Configuration.CachedReleaseNotes = result.ReleaseNotes ?? string.Empty;
+                plugin.Configuration.CachedHasUpdate = result.HasUpdate;
+                plugin.Configuration.CachedUpdateCheckedAt = DateTime.UtcNow;
+                plugin.UpdateConfiguration(plugin.Configuration);
                 logger?.Info("AI Subtitle: 每日版本检查完成，当前 v{0}，最新 v{1}，有更新={2}", result.CurrentVersion, result.LatestVersion, result.HasUpdate);
+            }
             progress?.Report(100);
         }
     }

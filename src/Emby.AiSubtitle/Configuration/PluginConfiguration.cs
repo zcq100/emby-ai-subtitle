@@ -1,3 +1,4 @@
+using System;
 using MediaBrowser.Model.Plugins;
 
 namespace Emby.AiSubtitle.Configuration
@@ -91,5 +92,9 @@ namespace Emby.AiSubtitle.Configuration
         /// 播放缺少目标语言字幕的媒体时自动创建翻译任务。
         /// </summary>
         public bool AutoTranslateOnPlayback { get; set; }
+        public string CachedLatestVersion { get; set; } = string.Empty;
+        public string CachedReleaseNotes { get; set; } = string.Empty;
+        public bool CachedHasUpdate { get; set; }
+        public DateTime? CachedUpdateCheckedAt { get; set; }
     }
 }

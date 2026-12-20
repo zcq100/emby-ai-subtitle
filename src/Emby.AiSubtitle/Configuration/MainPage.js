@@ -1120,6 +1120,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         var ver = view.querySelector('#aboutVersion');
         return aiApi('GET', 'AiSubtitle/Version').then(function (res) {
             if (res && res.Success && ver) ver.textContent = res.CurrentVersion;
+            var badge = view.querySelector('#tabAboutBadge');
+            if (badge) badge.hidden = !(res && res.HasUpdate);
+            var status = view.querySelector('#updateStatus');
+            if (status && res && res.HasUpdate) status.textContent = '发现新版本 v' + res.LatestVersion;
         });
     }
 

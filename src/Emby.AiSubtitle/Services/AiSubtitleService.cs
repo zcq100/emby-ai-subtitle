@@ -256,6 +256,13 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Post(CleanJobsRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null) return new CleanJobsResponse { Success = false, Error = authError };
+            return new CleanJobsResponse { Success = true, Count = Plugin.Instance.Jobs.CleanJobs(request.Status) };
+        }
+
         public object Post(IgnoreRequest request)
         {
             var authError = CheckAdmin();

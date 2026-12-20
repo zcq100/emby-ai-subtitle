@@ -120,6 +120,10 @@ namespace Emby.AiSubtitle.Services
         public bool SubtitleDeleted { get; set; }
     }
 
+    [Route("/emby/AiSubtitle/CleanJobs", "POST")]
+    public class CleanJobsRequest : IReturn<CleanJobsResponse> { public string Status { get; set; } }
+    public class CleanJobsResponse { public bool Success { get; set; } public int Count { get; set; } public string Error { get; set; } }
+
     [Route("/emby/AiSubtitle/Compare", "POST")]
     public class CompareRequest : IReturn<CompareResponse>
     {

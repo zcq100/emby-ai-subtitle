@@ -1290,6 +1290,11 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             view._aiJobsPage = page - 1;
             loadJobs(view);
         });
+        view.querySelector('#btnCleanJobs').addEventListener('click', function () {
+            var choice = window.prompt('输入清理范围：failed=失败，completed=已完成，cancelled=已暂停');
+            if (!choice) return;
+            aiApi('POST', 'AiSubtitle/CleanJobs', { Status: choice.trim() }).then(function (res) { showToast('已清理 ' + (res.Count || 0) + ' 条任务'); loadJobs(view); });
+        });
 
         view.querySelector('#btnJobsNext').addEventListener('click', function () {
             view._aiJobsPage = (view._aiJobsPage || 1) + 1;

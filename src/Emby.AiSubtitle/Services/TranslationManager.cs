@@ -586,6 +586,14 @@ namespace Emby.AiSubtitle.Services
             return new DeleteJobResponse { Success = true, SubtitleDeleted = deleted };
         }
 
+        public int CleanJobs(string status)
+        {
+            if (status != "failed" && status != "completed" && status != "cancelled") return 0;
+            var jobs = _jobs.Values.Where(j => j.Status == status).ToList();
+            foreach (var job in jobs) { if (status == "cancelled") ClearCueDetails(job.Id); _jobs.TryRemove(job.Id, out var ignored); }
+            SaveJobs(); return jobs.Count;
+        }
+
         public async Task<CompareResponse> GetComparisonAsync(string id, int startIndex, int limit, string filter, CancellationToken ct)
         {
             var job = GetJob(id);

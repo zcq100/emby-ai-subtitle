@@ -2,7 +2,6 @@
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page settingsContainer">
         <style>
             :root { --ai-accent: var(--theme-primary-color, #6c7cff); --ai-text: var(--theme-text-color-primary, inherit); --ai-muted: var(--theme-text-color-secondary, rgba(128,128,128,.75)); --ai-background: var(--theme-background, #101216); --ai-surface-color: var(--theme-card-background, rgba(128,128,128,.055)); --ai-border: rgba(128,128,128,.22); --ai-surface: rgba(128,128,128,.055); }
-            .ai-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ai-border); margin: -4px 0 22px; flex-wrap: wrap; color: var(--ai-text); padding-top: 4px; position: static !important; top: auto !important; background: transparent !important; }
             .ai-page-intro { margin: 0 0 16px; }
             .ai-page-title { margin: 0 0 5px; font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
             .ai-page-desc { margin: 0; max-width: 760px; color: var(--ai-muted); font-size: 13px; line-height: 1.65; }
@@ -10,16 +9,12 @@
             .ai-card { box-shadow: 0 2px 12px rgba(0,0,0,.08); }
             .ai-section-title { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 16px; }
             .ai-section-title::before { content: ''; width: 3px; height: 16px; border-radius: 3px; background: var(--ai-accent); }
-            .ai-tab-btn.active { border-bottom-color: var(--ai-accent); }
             .ai-tab-btn:focus-visible, .emby-button:focus-visible, a:focus-visible { outline: 2px solid var(--ai-accent); outline-offset: 2px; }
             .ai-toolbar { align-items: end; }
             .ai-toolbar-actions { border-top: 1px solid rgba(128,128,128,.14); padding-top: 12px; }
             .ai-setting-row { padding: 9px 0; border-bottom: 1px solid rgba(128,128,128,.12); }
             .ai-setting-row:last-child { border-bottom: 0; }
 
-            .ai-tab-btn { border: 0; background: transparent; color: inherit; opacity: .68; padding: 10px 18px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
-            .ai-tab-btn:hover { opacity: 1; background: rgba(128,128,128,.12); }
-            .ai-tab-btn.active { opacity: 1; border-bottom-color: #5b6cf9; font-weight: 600; }
             .ai-tab-count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #5b6cf9; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
             .ai-tab-count:empty { display: none; }
             .ai-tab-panel[hidden] { display: none !important; }
@@ -139,6 +134,25 @@
             .ai-dark-theme .emby-button { border: 1px solid rgba(180,190,205,.32) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.05) !important; }
             .ai-dark-theme .emby-button:hover:not(:disabled) { border-color: rgba(190,200,215,.62) !important; }
             .ai-dark-theme .button-alt.emby-button { background: rgba(120,130,145,.16) !important; }
+            .ai-warning-button { border-color: rgba(239,83,80,.2) !important; background: rgba(128,128,128,.1) !important; color: #ef5350 !important; box-shadow: none !important; }
+            .ai-warning-button:hover:not(:disabled) { border-color: rgba(239,83,80,.35) !important; background: rgba(239,83,80,.1) !important; color: #ff7673 !important; }
+            .ai-usage-card { margin-top: 18px; padding: 14px 16px; }
+            .ai-usage-line { display: flex; align-items: center; gap: 10px; min-height: 34px; border-bottom: 1px solid rgba(128,128,128,.12); }
+            .ai-usage-line:last-child { border-bottom: 0; }
+            .ai-usage-line .md-icon { color: var(--ai-accent); font-size: 19px; }
+            .ai-usage-line strong { margin-left: auto; font-weight: 600; }
+            .ai-usage-summary { display:flex; flex-wrap:wrap; gap:18px; padding:10px 0 4px; font-size:13px; color:var(--ai-chart-text); text-align:left; }
+            .ai-usage-summary strong { margin-left:4px; color:var(--ai-text); }
+            .segmentedButton.ai-tabs { position:relative; display:flex; width:max-content; align-items:center; gap:0; padding:4px; border-radius:28px; background:rgba(128,128,128,.18); margin:0 auto 22px; overflow:hidden; }
+            .segmentedButton.ai-tabs .ai-tab-indicator { position:absolute; z-index:0; left:4px; top:4px; height:calc(100% - 8px); width:0; border-radius:22px; background:rgba(140,140,150,.72); box-shadow:0 2px 8px rgba(0,0,0,.22); pointer-events:none; transition:transform .28s cubic-bezier(.4,0,.2,1), width .28s cubic-bezier(.4,0,.2,1); }
+            .segmentedButton.ai-tabs .emby-tab-button { position:relative; z-index:1; border:0; border-radius:22px; background:transparent; color:var(--ai-text); padding:9px 18px; min-height:38px; font:inherit; font-weight:600; opacity:.7; transition:color .2s ease, opacity .2s ease, transform .2s ease; }
+            .segmentedButton.ai-tabs .emby-tab-button:hover { opacity:.95; }
+            .segmentedButton.ai-tabs .emby-tab-button:active { transform:scale(.97); }
+            .segmentedButton.ai-tabs .emby-tab-button.active { color:#fff; opacity:1; }
+            @media (prefers-reduced-motion: reduce) { .segmentedButton.ai-tabs .emby-tab-indicator { transition:none; } .segmentedButton.ai-tabs .emby-tab-button { transition:none; } }
+            :root { --ai-chart-axis:#aeb8c5; --ai-chart-text:#aeb8c5; }
+            .ai-light-theme { --ai-chart-axis:#59636f; --ai-chart-text:#59636f; }
+            .ai-clean-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; margin: 0; }
             .ai-modal-body { padding: 16px 18px; overflow: auto; }
             .ai-modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid rgba(255,255,255,.12); }
             .ai-compare-status { padding: 9px 18px 0; font-size: 12px; font-weight: 400; color: #f0b95e; word-break: break-all; flex-shrink: 0; }
@@ -184,8 +198,6 @@
             .ai-compare-footer .emby-button { position: relative; z-index: 1; }
             .ai-compare-footer .emby-button[hidden] { display: none !important; }
             @media (max-width: 640px) {
-                .ai-tabs { margin-left: -4px; margin-right: -4px; }
-                .ai-tab-btn { flex: 1 1 auto; padding: 9px 8px; font-size: 13px; }
                 .ai-page-title { font-size: 18px; }
                 .ai-card { padding: 13px; border-radius: 10px; }
                 .ai-toolbar-actions { align-items: stretch; flex-direction: column; }
@@ -202,11 +214,11 @@
             }
         </style>
 
-        <div class="ai-tabs" role="tablist">
-            <button type="button" class="ai-tab-btn active" data-tab="manage" role="tab">翻译管理</button>
-            <button type="button" class="ai-tab-btn" data-tab="jobs" role="tab">翻译任务 <span class="ai-tab-count" id="tabJobCount"></span></button>
-            <button type="button" class="ai-tab-btn" data-tab="settings" role="tab">插件设置</button>
-            <button type="button" class="ai-tab-btn" data-tab="about" role="tab">关于 <span class="ai-tab-update" id="tabAboutBadge" title="发现新版本" hidden><i class="md-icon">system_update_alt</i></span></button>
+        <div class="segmentedButton ai-tabs" role="tablist"><span class="ai-tab-indicator" aria-hidden="true"></span>
+            <button type="button" class="ai-tab-btn emby-tab-button active" data-tab="manage" role="tab">翻译管理</button>
+            <button type="button" class="ai-tab-btn emby-tab-button" data-tab="jobs" role="tab">翻译任务 <span class="ai-tab-count" id="tabJobCount"></span></button>
+            <button type="button" class="ai-tab-btn emby-tab-button" data-tab="settings" role="tab">插件设置</button>
+            <button type="button" class="ai-tab-btn emby-tab-button" data-tab="about" role="tab">关于 <span class="ai-tab-update" id="tabAboutBadge" title="发现新版本" hidden><i class="md-icon">system_update_alt</i></span></button>
         </div>
 
         <!-- 翻译管理 -->
@@ -254,7 +266,7 @@
             <div class="ai-page-intro"><h1 class="ai-page-title">翻译任务</h1><p class="ai-page-desc">查看进行中的任务、翻译进度和日志，也可以对已完成的任务进行字幕对比。</p></div>
             <div class="ai-card">
                 <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
-                    <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button"><span>刷新</span></button><button is="emby-button" type="button" id="btnCleanJobs" class="raised button-alt emby-button"><span>清理</span></button>
+                    <button is="emby-button" type="button" id="btnRefreshJobs" class="raised button-alt emby-button"><i class="md-icon ai-btn-icon">refresh</i><span>刷新</span></button><button is="emby-button" type="button" id="btnCleanJobs" class="raised button-alt emby-button ai-warning-button"><i class="md-icon ai-btn-icon">delete_sweep</i><span>清理</span></button>
                 </div>
                 <div id="jobsContainer"></div>
                 <div id="jobsPager" class="ai-pager" hidden>
@@ -412,6 +424,7 @@
                     <pre id="updateNotes" class="ai-update-notes" hidden></pre>
                 </div>
             </div>
+            <div class="ai-card ai-usage-card"><div class="ai-section-title">累计用量</div><div class="ai-usage-summary"><span>任务 <strong id="usageTaskCount">0</strong></span><span>字幕行 <strong id="usageSubtitleLineCount">0</strong></span><span>上行 <strong id="usagePromptTokens">0</strong></span><span>下行 <strong id="usageCompletionTokens">0</strong></span><span>总计 <strong id="usageTotalTokens">0</strong></span></div><div class="ai-actions"><button is="emby-button" type="button" class="raised button-alt emby-button usage-period-btn" data-period="daily">按天</button><button is="emby-button" type="button" class="raised button-alt emby-button usage-period-btn" data-period="monthly">按月</button></div><svg id="usageChart" viewBox="0 0 760 220" style="width:100%;height:220px;"></svg></div>
         </div>
     </div>
 
@@ -480,6 +493,13 @@
             <div class="ai-compare-footer">
                 <button is="emby-button" type="button" id="btnCompareMore" class="raised button-alt emby-button" hidden><span>加载更多</span></button>
             </div>
+        </div>
+    </div>
+    <div class="ai-modal-overlay" id="cleanJobsModal" hidden>
+        <div class="ai-modal" style="max-width:360px;">
+            <div class="ai-modal-header"><div class="ai-modal-title">清理任务记录</div></div>
+            <div class="ai-modal-body"><label class="toggleContainer ai-clean-toggle"><span>失败任务</span><input is="emby-toggle" type="checkbox" class="cleanJobsStatus" value="failed" checked /></label><label class="toggleContainer ai-clean-toggle"><span>已完成任务</span><input is="emby-toggle" type="checkbox" class="cleanJobsStatus" value="completed" /></label><label class="toggleContainer ai-clean-toggle"><span>已暂停任务（同时清理未输出片段）</span><input is="emby-toggle" type="checkbox" class="cleanJobsStatus" value="cancelled" /></label></div>
+            <div class="ai-modal-footer"><button is="emby-button" type="button" id="btnCleanClose" class="raised button-alt emby-button"><span>取消</span></button><button is="emby-button" type="button" id="btnCleanConfirm" class="raised emby-button ai-warning-button"><span>确认清理</span></button></div>
         </div>
     </div>
 </div>

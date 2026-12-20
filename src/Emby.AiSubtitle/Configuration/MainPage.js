@@ -192,6 +192,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             b.setAttribute('aria-selected', active ? 'true' : 'false');
             b.setAttribute('tabindex', active ? '0' : '-1');
         });
+        var tabBar = view.querySelector('.ai-tabs');
+        var indicator = tabBar && tabBar.querySelector('.ai-tab-indicator');
+        var activeButton = tabBar && tabBar.querySelector('.ai-tab-btn.active');
+        if (indicator && activeButton) {
+            indicator.style.width = activeButton.offsetWidth + 'px';
+            indicator.style.transform = 'translateX(' + (activeButton.offsetLeft - 4) + 'px)';
+        }
         Array.prototype.forEach.call(view.querySelectorAll('.ai-tab-panel'), function (p) {
             p.hidden = p.getAttribute('data-tab-panel') !== name;
         });
@@ -1118,6 +1125,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
     function loadAbout(view) {
         updateAboutIcon(view);
         var ver = view.querySelector('#aboutVersion');
+        aiApi('GET', 'AiSubtitle/Usage').then(function (u) { if (u && u.Success) { var set = function (id, value) { var n = view.querySelector(id); if (n) n.textContent = value; }; set('#usageTaskCount', (u.TaskCount || 0).toLocaleString() + ' 个'); set('#usageSubtitleLineCount', (u.SubtitleLineCount || 0).toLocaleString() + ' 条'); set('#usagePromptTokens', (u.PromptTokens || 0).toLocaleString()); set('#usageCompletionTokens', (u.CompletionTokens || 0).toLocaleString()); set('#usageTotalTokens', (u.TotalTokens || 0).toLocaleString()); var draw=function(){var d=((view._usagePeriod==='monthly'?u.Monthly:u.Daily)||[]).slice(- (view._usagePeriod==='monthly'?12:30));var svg=view.querySelector('#usageChart'),w=760,h=220,left=54,right=12,top=12,bottom=38,plotW=w-left-right,plotH=h-top-bottom,max=Math.max.apply(null,d.map(function(x){return x.Tokens;}).concat([1])),step=Math.ceil(max/4)||1;var html='<line x1="'+left+'" y1="'+top+'" x2="'+left+'" y2="'+(h-bottom)+'" stroke="var(--ai-chart-axis)" opacity=".35"/><line x1="'+left+'" y1="'+(h-bottom)+'" x2="'+(w-right)+'" y2="'+(h-bottom)+'" stroke="var(--ai-chart-axis)" opacity=".35"/>';for(var k=0;k<=4;k++){var value=step*k,y=h-bottom-(value/(step*4))*plotH;html+='<line x1="'+left+'" y1="'+y+'" x2="'+(w-right)+'" y2="'+y+'" stroke="var(--ai-chart-axis)" opacity=".1"/><text x="'+(left-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="var(--ai-chart-axis)">'+value.toLocaleString()+'</text>';}var bw=plotW/Math.max(d.length,1);d.forEach(function(x,i){var bh=x.Tokens/(step*4)*plotH,bx=left+i*bw+2;html+='<rect x="'+bx+'" y="'+(h-bottom-bh)+'" width="'+Math.max(2,bw-4)+'" height="'+bh+'" rx="3" fill="#6c7cff"><title>'+x.Period+' '+x.Tokens+' tokens，'+x.Tasks+' 个任务</title></rect>';if(d.length<=12||i%Math.ceil(d.length/6)===0)html+='<text x="'+(bx+bw/2)+'" y="'+(h-12)+'" text-anchor="middle" font-size="10" fill="var(--ai-chart-axis)">'+x.Period+'</text>';});svg.innerHTML=html;};view.querySelectorAll('.usage-period-btn').forEach(function(b){b.addEventListener('click',function(){view._usagePeriod=b.getAttribute('data-period');view.querySelectorAll('.usage-period-btn').forEach(function(x){x.classList.toggle('emby-button-active',x===b);});draw();});});view._usagePeriod='daily';var first=view.querySelector('.usage-period-btn[data-period="daily"]');if(first)first.classList.add('emby-button-active');draw(); } });
         return aiApi('GET', 'AiSubtitle/Version').then(function (res) {
             if (res && res.Success && ver) ver.textContent = res.CurrentVersion;
             var badge = view.querySelector('#tabAboutBadge');
@@ -1290,10 +1298,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             view._aiJobsPage = page - 1;
             loadJobs(view);
         });
-        view.querySelector('#btnCleanJobs').addEventListener('click', function () {
-            var choice = window.prompt('输入清理范围：failed=失败，completed=已完成，cancelled=已暂停');
-            if (!choice) return;
-            aiApi('POST', 'AiSubtitle/CleanJobs', { Status: choice.trim() }).then(function (res) { showToast('已清理 ' + (res.Count || 0) + ' 条任务'); loadJobs(view); });
+        view.querySelector('#btnCleanJobs').addEventListener('click', function () { document.getElementById('cleanJobsModal').hidden = false; });
+        view.querySelector('#btnCleanClose').addEventListener('click', function () { document.getElementById('cleanJobsModal').hidden = true; });
+        view.querySelector('#btnCleanConfirm').addEventListener('click', function () {
+            var modal = document.getElementById('cleanJobsModal');
+            var btn = view.querySelector('#btnCleanConfirm'); btn.disabled = true;
+            var statuses = Array.prototype.map.call(modal.querySelectorAll('.cleanJobsStatus:checked'), function (x) { return x.value; });
+            Promise.all(statuses.map(function (status) { return aiApi('POST', 'AiSubtitle/CleanJobs', { Status: status }); })).then(function (results) { modal.hidden = true; btn.disabled = false; showToast('已清理 ' + results.reduce(function (n, x) { return n + (x.Count || 0); }, 0) + ' 条任务'); loadJobs(view); }, function () { btn.disabled = false; });
         });
 
         view.querySelector('#btnJobsNext').addEventListener('click', function () {

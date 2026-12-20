@@ -6,6 +6,10 @@ namespace Emby.AiSubtitle.Services
     [Route("/emby/AiSubtitle/Version", "GET")]
     public class GetVersionRequest : IReturn<VersionResponse> { }
     public class VersionResponse { public bool Success { get; set; } public string CurrentVersion { get; set; } public string LatestVersion { get; set; } public bool HasUpdate { get; set; } public string ReleaseNotes { get; set; } }
+    [Route("/emby/AiSubtitle/Usage", "GET")]
+    public class GetUsageRequest : IReturn<UsageResponse> { }
+    public class UsagePoint { public string Period { get; set; } public long Tokens { get; set; } public long Tasks { get; set; } }
+    public class UsageResponse { public bool Success { get; set; } public long TaskCount { get; set; } public long SubtitleLineCount { get; set; } public long PromptTokens { get; set; } public long CompletionTokens { get; set; } public long TotalTokens { get; set; } public List<UsagePoint> Daily { get; set; } = new List<UsagePoint>(); public List<UsagePoint> Monthly { get; set; } = new List<UsagePoint>(); }
     [Route("/emby/AiSubtitle/Items", "GET")]
     public class GetItemsRequest : IReturn<ItemsResponse>
     {

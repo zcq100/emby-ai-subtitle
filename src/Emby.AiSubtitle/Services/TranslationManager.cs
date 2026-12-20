@@ -217,6 +217,7 @@ namespace Emby.AiSubtitle.Services
                 .OrderByDescending(j => j.CreatedAt)
                 .ToList();
         }
+        public UsageResponse GetUsage() { var jobs = _jobs.Values.ToList(); Func<TranslationJob,string> day = j => j.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd"); Func<TranslationJob,string> month = j => j.CreatedAt.ToLocalTime().ToString("yyyy-MM"); var r = new UsageResponse { Success = true, TaskCount = jobs.Count, SubtitleLineCount = jobs.Sum(j => (long)j.TranslatedCues), PromptTokens = jobs.Sum(j => (long)j.PromptTokens), CompletionTokens = jobs.Sum(j => (long)j.CompletionTokens), TotalTokens = jobs.Sum(j => (long)j.TotalTokens) }; r.Daily = jobs.GroupBy(day).OrderBy(x => x.Key).Select(x => new UsagePoint { Period = x.Key, Tokens = x.Sum(j => (long)j.TotalTokens), Tasks = x.LongCount() }).ToList(); r.Monthly = jobs.GroupBy(month).OrderBy(x => x.Key).Select(x => new UsagePoint { Period = x.Key, Tokens = x.Sum(j => (long)j.TotalTokens), Tasks = x.LongCount() }).ToList(); return r; }
 
         public TranslationJob GetActiveJob(Guid itemId, string targetLanguage)
         {

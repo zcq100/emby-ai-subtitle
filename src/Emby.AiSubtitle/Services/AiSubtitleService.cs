@@ -64,6 +64,7 @@ namespace Emby.AiSubtitle.Services
             var c = Plugin.Instance.Configuration;
             return new VersionResponse { Success = true, CurrentVersion = UpdateChecker.GetCurrentVersion(), LatestVersion = c.CachedLatestVersion, HasUpdate = c.CachedHasUpdate, ReleaseNotes = c.CachedReleaseNotes };
         }
+        public object Get(GetUsageRequest request) { var authError = CheckAdmin(); return authError != null ? new UsageResponse { Success = false } : Plugin.Instance.Jobs.GetUsage(); }
 
         public object Post(TranslateRequest request)
         {

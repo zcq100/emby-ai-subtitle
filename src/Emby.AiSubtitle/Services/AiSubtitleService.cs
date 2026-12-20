@@ -57,6 +57,13 @@ namespace Emby.AiSubtitle.Services
             }
         }
 
+        public object Get(GetVersionRequest request)
+        {
+            var authError = CheckAdmin();
+            if (authError != null) return new VersionResponse { Success = false };
+            return new VersionResponse { Success = true, CurrentVersion = UpdateChecker.GetCurrentVersion() };
+        }
+
         public object Post(TranslateRequest request)
         {
             var authError = CheckAdmin();

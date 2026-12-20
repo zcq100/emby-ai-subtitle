@@ -1117,8 +1117,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
 
     function loadAbout(view) {
         updateAboutIcon(view);
-        // Update checks are explicitly started by the user with the button.
-        return Promise.resolve();
+        var ver = view.querySelector('#aboutVersion');
+        return aiApi('GET', 'AiSubtitle/Version').then(function (res) {
+            if (res && res.Success && ver) ver.textContent = res.CurrentVersion;
+        });
     }
 
     function applyThemeClass(view) {

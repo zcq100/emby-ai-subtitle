@@ -3,6 +3,9 @@ using MediaBrowser.Model.Services;
 
 namespace Emby.AiSubtitle.Services
 {
+    [Route("/emby/AiSubtitle/Version", "GET")]
+    public class GetVersionRequest : IReturn<VersionResponse> { }
+    public class VersionResponse { public bool Success { get; set; } public string CurrentVersion { get; set; } }
     [Route("/emby/AiSubtitle/Items", "GET")]
     public class GetItemsRequest : IReturn<ItemsResponse>
     {

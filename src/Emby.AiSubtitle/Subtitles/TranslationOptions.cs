@@ -13,7 +13,10 @@ namespace Emby.AiSubtitle.Subtitles
         public int BatchSize { get; set; } = 40;
         public int MaxCharsPerRequest { get; set; } = 6000;
         public int TimeoutSeconds { get; set; } = 120;
-        public int Concurrency { get; set; } = 3;
+        public int Concurrency { get; set; } = PluginConfiguration.DefaultTaskConcurrency;
+
+        internal static int NormalizeConcurrency(int value) =>
+            value < 1 ? PluginConfiguration.DefaultTaskConcurrency : Math.Min(10, value);
 
         public static TranslationOptions FromConfiguration(PluginConfiguration config)
         {
@@ -27,7 +30,7 @@ namespace Emby.AiSubtitle.Subtitles
                 BatchSize = config.BatchSize <= 0 ? 40 : config.BatchSize,
                 MaxCharsPerRequest = config.MaxCharsPerRequest <= 0 ? 6000 : config.MaxCharsPerRequest,
                 TimeoutSeconds = config.TimeoutSeconds <= 0 ? 120 : config.TimeoutSeconds,
-                Concurrency = config.TaskConcurrency < 1 ? 3 : Math.Min(10, config.TaskConcurrency)
+                Concurrency = NormalizeConcurrency(config.TaskConcurrency)
             };
         }
     }

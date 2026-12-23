@@ -4,7 +4,7 @@
 
 一个 Emby 插件：当媒体缺少当前语言（目标语言）的字幕时，调用 OpenAI 兼容接口进行 AI 字幕翻译，并生成可直接在 Emby 中选用的外挂字幕。
 
-当前版本：**v2.0.6**。可从 [GitHub Releases](https://github.com/zcq100/emby-ai-subtitle/releases/latest) 下载完整插件包。
+当前版本：**v2.0.7**。可从 [GitHub Releases](https://github.com/zcq100/emby-ai-subtitle/releases/latest) 下载完整插件包。
 
 只需在插件设置中填写 **服务端点（Endpoint）**、**API Key**、**模型** 与 **目标语言** 即可使用。
 

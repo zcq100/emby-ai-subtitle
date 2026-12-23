@@ -336,8 +336,8 @@
                         <input is="emby-input" type="number" min="20" max="5000" id="txtMaxHistoryJobs" label="任务历史保留数量" />
                     </div>
                     <div class="inputContainer" style="margin-bottom:0;">
-                        <input is="emby-input" type="number" min="1" max="10" id="txtTaskConcurrency" label="任务并发数量" />
-                    <div class="ai-field-hint">同时处理的字幕任务数量。数值越高，速度越快，也会增加 API 并发和费用。</div>
+                        <input is="emby-input" type="number" min="1" max="10" id="txtTaskConcurrency" label="单任务并发数量" />
+                    <div class="ai-field-hint">单个任务同时发送的翻译请求批次数，默认 5。数值越高，速度越快，也会增加 API 并发和费用。</div>
                     </div>
                 </div>
 
@@ -397,7 +397,7 @@
                     <img id="aboutIcon" class="ai-about-icon" alt="" />
                     <div>
                         <div class="ai-about-name">AI 字幕</div>
-                        <div class="ai-about-line">版本：<a id="aboutVersionLink" href="https://github.com/zcq100/emby-ai-subtitle/releases/tag/v2.0.6" target="_blank" rel="noopener" class="ai-version-link" title="查看当前版本发布页面"><span id="aboutVersion">-</span></a></div>
+                        <div class="ai-about-line">版本：<a id="aboutVersionLink" href="https://github.com/zcq100/emby-ai-subtitle/releases/tag/v2.0.7" target="_blank" rel="noopener" class="ai-version-link" title="查看当前版本发布页面"><span id="aboutVersion">-</span></a></div>
                         <div class="ai-about-line">作者：zcq100</div>
                     </div>
                 </div>

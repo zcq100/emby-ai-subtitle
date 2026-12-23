@@ -126,8 +126,8 @@ namespace Emby.AiSubtitle.Services
             _configProvider = configProvider;
             _logger = logger;
             _storagePath = storagePath;
-            var configuredConcurrency = 3;
-            try { configuredConcurrency = Math.Max(1, Math.Min(10, _configProvider()?.TaskConcurrency ?? 3)); } catch { }
+            var configuredConcurrency = PluginConfiguration.DefaultJobConcurrency;
+            try { configuredConcurrency = Math.Max(1, Math.Min(10, _configProvider()?.JobConcurrency ?? PluginConfiguration.DefaultJobConcurrency)); } catch { }
             _jobSemaphore = new SemaphoreSlim(configuredConcurrency, configuredConcurrency);
             LoadStoredJobs();
         }
@@ -411,7 +411,7 @@ namespace Emby.AiSubtitle.Services
 
                 var stream = SubtitleExtractor.PickSourceStream(source, job.TargetLanguage, loc, job.SourceStreamIndex);
                 if (stream == null)
-                    throw new TranslationException("没有找到可翻译的文本字幕（图形字幕无法翻译）。请先为该媒体准备至少一条文本字幕（外挂或内嵌）。");
+                    throw new TranslationException("没有找到可用的文本字幕。自动选择会跳过强制字幕（Forced），如需翻译请手动选择。");
                 if (!SubtitleExtractor.IsTextStream(stream))
                     throw new TranslationException("所选字幕不是文本字幕，无法翻译。");
 

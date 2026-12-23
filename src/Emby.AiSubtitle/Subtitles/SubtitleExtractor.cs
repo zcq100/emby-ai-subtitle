@@ -77,8 +77,9 @@ namespace Emby.AiSubtitle.Subtitles
                 return subtitleStreams.FirstOrDefault(s => s.Index == requestedIndex.Value);
 
             return subtitleStreams
-                .Where(IsTextStream)
+                .Where(s => !s.IsForced && IsTextStream(s))
                 .OrderBy(s => LanguageHelper.Matches(s.Language, targetLanguage, loc) ? 1 : 0)
+                .ThenByDescending(s => LanguageHelper.Matches(s.Language, "en", loc))
                 .ThenBy(s => s.IsExternal ? 0 : 1)
                 .FirstOrDefault();
         }

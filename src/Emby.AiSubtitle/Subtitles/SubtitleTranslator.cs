@@ -387,7 +387,7 @@ namespace Emby.AiSubtitle.Subtitles
             if (batches.Count == 0)
                 return;
 
-            var concurrency = options.Concurrency < 1 ? 3 : Math.Min(10, options.Concurrency);
+            var concurrency = TranslationOptions.NormalizeConcurrency(options.Concurrency);
             using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             using (var semaphore = new SemaphoreSlim(concurrency, concurrency))
             {

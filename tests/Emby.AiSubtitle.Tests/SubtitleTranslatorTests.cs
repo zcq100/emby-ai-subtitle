@@ -442,7 +442,7 @@ namespace Emby.AiSubtitle.Tests
         }
 
         [Fact]
-        public async Task TranslateDocument_RunsUpToThreeBatchesConcurrently()
+        public async Task TranslateDocument_RunsUpToFiveBatchesConcurrentlyByDefault()
         {
             int current = 0, maxConcurrent = 0;
             var handler = new AsyncHandler(async (req, body) =>
@@ -478,7 +478,7 @@ namespace Emby.AiSubtitle.Tests
                 BatchSize = 1
             }, (done, total) => { lastDone = done; }, CancellationToken.None);
 
-            Assert.Equal(3, maxConcurrent);
+            Assert.Equal(5, maxConcurrent);
             Assert.Equal(6, lastDone);
             Assert.Equal("T1", doc.Cues[0].Text);
             Assert.Equal("T6", doc.Cues[5].Text);

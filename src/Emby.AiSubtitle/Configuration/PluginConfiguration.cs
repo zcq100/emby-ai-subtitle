@@ -61,7 +61,12 @@ namespace Emby.AiSubtitle.Configuration
         /// <summary>
         /// 单个翻译任务内的并发批次数（1-10）。
         /// </summary>
-        public int TaskConcurrency { get; set; } = 3;
+        public int TaskConcurrency { get; set; } = DefaultTaskConcurrency;
+        public const int DefaultTaskConcurrency = 5;
+
+        /// <summary>同时运行的翻译任务数。</summary>
+        public int JobConcurrency { get; set; } = DefaultJobConcurrency;
+        public const int DefaultJobConcurrency = 3;
 
         /// <summary>
         /// 是否启用计划任务，自动翻译缺少目标语言字幕的媒体。

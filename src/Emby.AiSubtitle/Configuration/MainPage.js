@@ -259,7 +259,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
         view.querySelector('#txtMaxCharsPerRequest').value = config.MaxCharsPerRequest || 6000;
         view.querySelector('#txtTimeoutSeconds').value = config.TimeoutSeconds || 120;
         view.querySelector('#txtMaxHistoryJobs').value = config.MaxHistoryJobs || 500;
-        view.querySelector('#txtTaskConcurrency').value = config.TaskConcurrency || 3;
+        view.querySelector('#txtTaskConcurrency').value = config.TaskConcurrency || 5;
         view.querySelector('#chkAutoTranslateMissing').checked = !!config.AutoTranslateMissing;
         view.querySelector('#txtAutoTranslateMaxItems').value = config.AutoTranslateMaxItems || 3;
         view.querySelector('#txtAutoTranslateEndpoint').value = config.AutoTranslateEndpoint || '';
@@ -331,7 +331,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             config.MaxCharsPerRequest = intVal(view, '#txtMaxCharsPerRequest', 6000);
             config.TimeoutSeconds = intVal(view, '#txtTimeoutSeconds', 120);
             config.MaxHistoryJobs = Math.max(20, Math.min(5000, intVal(view, '#txtMaxHistoryJobs', 500)));
-            config.TaskConcurrency = Math.max(1, Math.min(10, intVal(view, '#txtTaskConcurrency', 3)));
+            config.TaskConcurrency = Math.max(1, Math.min(10, intVal(view, '#txtTaskConcurrency', 5)));
             config.AutoTranslateMissing = view.querySelector('#chkAutoTranslateMissing').checked;
             config.AutoTranslateMaxItems = intVal(view, '#txtAutoTranslateMaxItems', 3);
             config.AutoTranslateEndpoint = val(view, '#txtAutoTranslateEndpoint').trim();
@@ -410,6 +410,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             var label = (s.DisplayLanguage || s.Language || '未知') +
                 ' · ' + (s.Codec || '?') +
                 ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                (s.IsForced ? ' · Forced' : '') +
                 (s.IsText ? '' : ' · 图形');
             badges += '<span class="' + cls + '">' + esc(label) + '</span>';
         });
@@ -423,6 +424,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-toggle', 'emby
             var label2 = (s.DisplayLanguage || s.Language || '未知') +
                 ' · ' + (s.Codec || '?') +
                 ' · ' + (s.IsExternal ? '外挂' : '内嵌') +
+                (s.IsForced ? ' · Forced' : '') +
                 (s.Title ? ' · ' + s.Title : '');
             options += '<option value="' + s.Index + '">' + esc(label2) + '</option>';
         });

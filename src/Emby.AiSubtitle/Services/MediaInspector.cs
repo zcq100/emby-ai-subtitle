@@ -22,6 +22,7 @@ namespace Emby.AiSubtitle.Services
         public string Codec { get; set; }
         public string Title { get; set; }
         public bool IsExternal { get; set; }
+        public bool IsForced { get; set; }
         public bool IsText { get; set; }
         public bool MatchesTarget { get; set; }
     }
@@ -249,7 +250,7 @@ namespace Emby.AiSubtitle.Services
                 // 目标语言为中文时，过滤掉带 Chinese 标签的字幕流，并视为已有目标语言字幕
                 if (targetIsChinese && LanguageHelper.IsChineseSubtitle(stream.Language, stream.DisplayLanguage, stream.Title, loc))
                 {
-                    info.HasTargetSubtitle = true;
+                    if (!stream.IsForced) info.HasTargetSubtitle = true;
                     continue;
                 }
 
@@ -263,14 +264,15 @@ namespace Emby.AiSubtitle.Services
                     Codec = stream.Codec,
                     Title = stream.Title,
                     IsExternal = stream.IsExternal,
+                    IsForced = stream.IsForced,
                     IsText = SubtitleExtractor.IsTextStream(stream),
                     MatchesTarget = LanguageHelper.Matches(stream.Language, targetLanguage, loc)
                 };
                 info.Subtitles.Add(streamInfo);
             }
 
-            info.HasTargetSubtitle = info.HasTargetSubtitle || info.Subtitles.Any(s => s.MatchesTarget);
-            info.CanTranslate = info.Subtitles.Any(s => s.IsText);
+            info.HasTargetSubtitle = info.HasTargetSubtitle || info.Subtitles.Any(s => !s.IsForced && s.MatchesTarget);
+            info.CanTranslate = info.Subtitles.Any(s => s.IsText && !s.IsForced);
             return info;
         }
 
